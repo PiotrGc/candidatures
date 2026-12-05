@@ -1,0 +1,202 @@
+// Lire et écrire les candidatures et leur historique. Toute écriture passe par les règles de
+// internal/candidature (Valider, Passer) avant de toucher la base.
+// Utilisé par : cmd/candidatures, et plus tard le serveur web (V0.1).
+package base
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	c "github.com/PiotrGc/candidatures/internal/candidature"
+)
+
+// ErrIntrouvable : aucune candidature avec cet identifiant.
+var ErrIntrouvable = errors.New("candidature introuvable")
+
+// Passage : une ligne de l'historique. De est vide pour la création.
+type Passage struct {
+	De   c.Statut
+	Vers c.Statut
+	Le   c.Jour
+}
+
+// requeteur : ce qui sait faire une requête, la base entière ou une transaction en cours.
+type requeteur interface {
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+const colonnes = `id, entreprise, poste, type, lien, lieu, source, notes, statut, envoyee_le, dernier_contact_le`
+
+// horodatage : l'instant présent en UTC, au format RFC 3339, pour cree_le et modifie_le.
+func (b *Base) horodatage() string { return b.Maintenant().UTC().Format(time.RFC3339Nano) }
+
+// Creer enregistre une nouvelle candidature et la première ligne de son historique. Rend son identifiant.
+func (b *Base) Creer(cand c.Candidature) (int64, error) {
+	if err := cand.Valider(); err != nil {
+		return 0, err
+	}
+	maintenant := b.horodatage()
+	tx, err := b.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback() // sans effet après un Commit réussi
+	res, err := tx.Exec(`INSERT INTO candidatures (entreprise, poste, type, lien, lieu, source, notes, statut,
+		envoyee_le, dernier_contact_le, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		cand.Entreprise, cand.Poste, string(cand.Type), cand.Lien, cand.Lieu, cand.Source, cand.Notes,
+		string(cand.Statut), jourSQL(cand.EnvoyeeLe), jourSQL(cand.DernierContact), maintenant, maintenant)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(`INSERT INTO historique (candidature_id, de, vers, le, cree_le) VALUES (?, NULL, ?, ?, ?)`,
+		id, string(cand.Statut), c.JourDe(b.Maintenant()).String(), maintenant); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// Obtenir rend la candidature id, ou ErrIntrouvable.
+func (b *Base) Obtenir(id int64) (c.Candidature, error) { return obtenir(b.db, id) }
+
+func obtenir(q requeteur, id int64) (c.Candidature, error) {
+	cand, err := scanner(q.QueryRow(`SELECT `+colonnes+` FROM candidatures WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return cand, fmt.Errorf("%w (n°%d)", ErrIntrouvable, id)
+	}
+	return cand, err
+}
+
+// Lister rend toutes les candidatures, de la plus ancienne à la plus récente.
+func (b *Base) Lister() ([]c.Candidature, error) {
+	lignes, err := b.db.Query(`SELECT ` + colonnes + ` FROM candidatures ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer lignes.Close()
+	var cs []c.Candidature
+	for lignes.Next() {
+		cand, err := scanner(lignes)
+		if err != nil {
+			return nil, err
+		}
+		cs = append(cs, cand)
+	}
+	return cs, lignes.Err()
+}
+
+// ChangerStatut fait passer la candidature id au statut vers, le jour le, et l'écrit dans l'historique.
+// Tout se fait dans UNE transaction : lire, vérifier le passage (Passer), écrire. Deux changements
+// simultanés ne peuvent donc pas partir du même ancien statut. Rend la candidature mise à jour.
+func (b *Base) ChangerStatut(id int64, vers c.Statut, le c.Jour) (c.Candidature, error) {
+	tx, err := b.db.Begin()
+	if err != nil {
+		return c.Candidature{}, err
+	}
+	defer tx.Rollback()
+	avant, err := obtenir(tx, id)
+	if err != nil {
+		return c.Candidature{}, err
+	}
+	apres, err := avant.Passer(vers, le)
+	if err != nil {
+		return c.Candidature{}, err
+	}
+	if err := apres.Valider(); err != nil {
+		return c.Candidature{}, err
+	}
+	maintenant := b.horodatage()
+	if _, err := tx.Exec(`UPDATE candidatures SET statut = ?, envoyee_le = ?, dernier_contact_le = ?, modifie_le = ?
+		WHERE id = ?`, string(apres.Statut), jourSQL(apres.EnvoyeeLe), jourSQL(apres.DernierContact), maintenant, id); err != nil {
+		return c.Candidature{}, err
+	}
+	if _, err := tx.Exec(`INSERT INTO historique (candidature_id, de, vers, le, cree_le) VALUES (?, ?, ?, ?, ?)`,
+		id, string(avant.Statut), string(vers), le.String(), maintenant); err != nil {
+		return c.Candidature{}, err
+	}
+	return apres, tx.Commit()
+}
+
+// Historique rend les passages de la candidature id, dans l'ordre.
+func (b *Base) Historique(id int64) ([]Passage, error) {
+	lignes, err := b.db.Query(`SELECT de, vers, le FROM historique WHERE candidature_id = ? ORDER BY id`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer lignes.Close()
+	var ps []Passage
+	for lignes.Next() {
+		var de sql.NullString
+		var vers, le string
+		if err := lignes.Scan(&de, &vers, &le); err != nil {
+			return nil, err
+		}
+		p := Passage{De: c.Statut(de.String), Vers: c.Statut(vers)}
+		if p.Le, err = c.LireJour(le); err != nil {
+			return nil, err
+		}
+		ps = append(ps, p)
+	}
+	return ps, lignes.Err()
+}
+
+// Supprimer efface la candidature id. Son historique part avec elle (ON DELETE CASCADE).
+func (b *Base) Supprimer(id int64) error {
+	res, err := b.db.Exec(`DELETE FROM candidatures WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return fmt.Errorf("%w (n°%d)", ErrIntrouvable, id)
+	}
+	return nil
+}
+
+// scanneur : une ligne de résultat, seule (*sql.Row) ou dans une liste (*sql.Rows).
+type scanneur interface{ Scan(dest ...any) error }
+
+// scanner lit une ligne de candidature. Le type et le statut sont relus par LireType et LireStatut : une
+// valeur inconnue (base abîmée) devient une erreur au lieu d'une candidature fausse.
+func scanner(s scanneur) (c.Candidature, error) {
+	var cand c.Candidature
+	var typ, statut string
+	var envoyee, contact sql.NullString
+	if err := s.Scan(&cand.ID, &cand.Entreprise, &cand.Poste, &typ, &cand.Lien, &cand.Lieu, &cand.Source,
+		&cand.Notes, &statut, &envoyee, &contact); err != nil {
+		return cand, err
+	}
+	var err error
+	if cand.Type, err = c.LireType(typ); err != nil {
+		return cand, err
+	}
+	if cand.Statut, err = c.LireStatut(statut); err != nil {
+		return cand, err
+	}
+	if cand.EnvoyeeLe, err = jourLu(envoyee); err != nil {
+		return cand, err
+	}
+	cand.DernierContact, err = jourLu(contact)
+	return cand, err
+}
+
+// jourSQL : un Jour vers la base (NULL s'il est vide). jourLu : l'inverse.
+func jourSQL(j c.Jour) any {
+	if j.IsZero() {
+		return nil
+	}
+	return j.String()
+}
+
+func jourLu(s sql.NullString) (c.Jour, error) {
+	if !s.Valid {
+		return c.Jour{}, nil
+	}
+	return c.LireJour(s.String)
+}

@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<!--
+  Planche de design de l'app Candidatures : à valider AVANT de coder les écrans (méthode, étape 3).
+  Une page statique : trois maquettes (accueil et ajout sur téléphone, liste sur PC) et des interrupteurs
+  pour comparer le thème sombre et clair, le verre et la transparence réduite, et la réfraction (Chrome).
+  Toutes les données sont FICTIVES : jamais de vraie candidature dans ce dépôt public.
+  Les couleurs sont des tokens (variables CSS) : scripts/contraste.py les lit ici et vérifie chaque paire.
+-->
+<html lang="fr" data-theme="sombre" data-verre="actif">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Candidatures : planche de design</title>
+<style>
+/* ---------- Tokens : la DA de Piotr (60-30-10). Aucun hex ailleurs que dans ces deux blocs. ---------- */
+:root[data-theme="sombre"] {
+  --fond: #121212;          /* 60 % */
+  --carte: #1E1E1E;         /* 30 % */
+  --sureleve: #2A2A2A;      /* 30 % : survol, champs, pastilles */
+  --filet: #2A2A2A;
+  --texte: #EDEDED;
+  --texte-2: #A0A0A0;
+  --accent: #6B6BC7;        /* 10 % : boutons pleins */
+  --accent-texte: #FFFFFF;
+  --lien: #9090D5;          /* 10 % : liens, onglet actif */
+  --succes: #7FB89A;
+  --verre: rgba(28, 28, 30, 0.78);
+  --verre-bord: rgba(255, 255, 255, 0.12);
+  --verre-reflet: rgba(255, 255, 255, 0.20);
+  --ombre: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --planche: #0A0A0A;       /* le fond de la planche, hors app */
+  color-scheme: dark;
+}
+:root[data-theme="clair"] {
+  --fond: #F7F8FC;
+  --carte: #ECEEF5;
+  --sureleve: #DCDFEA;
+  --filet: #DCDFEA;
+  --texte: #1A1A2E;
+  --texte-2: #5A5A6E;
+  --accent: #272757;
+  --accent-texte: #FFFFFF;
+  --lien: #272757;
+  --succes: #2F6E4E;
+  --verre: rgba(247, 248, 252, 0.84);
+  --verre-bord: rgba(255, 255, 255, 0.70);
+  --verre-reflet: rgba(255, 255, 255, 0.95);
+  --ombre: 0 10px 30px rgba(26, 26, 46, 0.14);
+  --planche: #E4E6EE;
+  color-scheme: light;
+}
+
+/* ---------- Bases ---------- */
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--planche); color: var(--texte);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 2px solid var(--lien); outline-offset: 2px; border-radius: 6px; }
+button, input, select { font: inherit; color: inherit; }
+.signature { font-family: "Cinzel", ui-serif, Georgia, serif; letter-spacing: 0.08em; text-transform: uppercase; }
+.second { color: var(--texte-2); }
+.petit { font-size: 13px; }
+@media (prefers-reduced-motion: no-preference) {
+  .anime { transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 240ms cubic-bezier(0.32, 0.72, 0, 1); }
+}
+
+/* ---------- Le verre : seulement sur la couche qui flotte ---------- */
+.verre {
+  background: var(--verre);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--verre-bord);
+  box-shadow: inset 0 1px 0 var(--verre-reflet), var(--ombre);
+}
+/* La réfraction des bords : Chrome et Edge seulement (filtre SVG dans backdrop-filter). */
+:root[data-refraction="oui"] .verre {
+  -webkit-backdrop-filter: url(#refraction) blur(18px) saturate(180%);
+  backdrop-filter: url(#refraction) blur(18px) saturate(180%);
+}
+/* Transparence réduite : l'interrupteur de l'app, et le réglage du système là où le navigateur le connaît. */
+:root[data-verre="reduit"] .verre { background: var(--sureleve); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce) {
+  .verre { background: var(--sureleve); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ---------- La planche ---------- */
+.commandes {
+  position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 16px; align-items: center;
+  padding: 12px 24px; background: var(--planche); border-bottom: 1px solid var(--filet);
+}
+.commandes h1 { font-size: 17px; margin: 0 16px 0 0; }
+.choix { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--sureleve); }
+.choix button { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--texte-2); min-height: 32px; }
+.choix button[aria-pressed="true"] { background: var(--carte); color: var(--texte); }
+.maquettes { display: flex; flex-wrap: wrap; gap: 40px; padding: 32px 24px 64px; align-items: flex-start; }
+.legende { font-size: 13px; color: var(--texte-2); margin: 0 0 10px; }
+
+/* ---------- Le téléphone ---------- */
+.tel {
+  position: relative; width: 390px; height: 844px; border-radius: 48px; overflow: hidden;
+  background: var(--fond); border: 1px solid var(--filet);
+}
+.tel .ecran, .pc .ecran { scrollbar-width: none; }
+.tel .ecran { height: 100%; overflow-y: auto; padding: 56px 20px 120px; }
+.date { font-size: 13px; color: var(--texte-2); margin: 0; }
+h2.titre { font-size: 34px; line-height: 1.1; margin: 4px 0 20px; font-weight: 700; }
+h3 { font-size: 17px; margin: 28px 0 10px; font-weight: 600; }
+
+/* Le compteur de la semaine (la signature) */
+.semaine { display: flex; gap: 18px; align-items: center; padding: 18px; border-radius: 22px; background: var(--carte); }
+.anneau { flex: none; }
+.anneau .piste { stroke: var(--sureleve); }
+.anneau .plein { stroke: var(--texte); }
+.semaine .chiffre { font-size: 34px; font-weight: 700; line-height: 1; }
+.semaine .chiffre small { font-size: 15px; font-weight: 400; color: var(--texte-2); margin-left: 6px; }
+.semaine p { margin: 4px 0 0; }
+
+/* Les listes : opaques, jamais en verre */
+.liste { list-style: none; margin: 0; padding: 0; border-radius: 18px; background: var(--carte); overflow: hidden; }
+.liste li { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--filet); }
+.liste li:first-child { border-top: 0; }
+.liste .quoi { flex: 1; min-width: 0; }
+.liste .quoi strong { display: block; font-weight: 600; }
+.liste .quoi span { display: block; font-size: 13px; color: var(--texte-2); }
+
+/* Boutons : les pleins restent opaques (le bleu à travers le verre ne passerait pas AA), avec le reflet */
+.bouton { border: 0; border-radius: 999px; padding: 8px 14px; min-height: 36px; cursor: pointer; font-weight: 600; }
+.bouton.second-plan { background: var(--sureleve); color: var(--texte); }
+.bouton.plein { background: var(--accent); color: var(--accent-texte); box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), 0 6px 18px rgba(0,0,0,0.25); }
+
+/* Pastilles de statut : neutres, un point de couleur seulement pour « accepté » */
+.statut { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; background: var(--sureleve); color: var(--texte); white-space: nowrap; }
+.statut.accepte::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--succes); }
+.statut.refus { color: var(--texte-2); text-decoration: line-through; }
+
+/* La barre d'onglets en verre, qui flotte au-dessus du contenu */
+.onglets {
+  position: absolute; left: 16px; right: 84px; bottom: 28px; height: 64px; border-radius: 32px;
+  display: flex; justify-content: space-around; align-items: center; padding: 0 6px;
+}
+.onglets a { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--texte-2); text-decoration: none; padding: 6px 4px; border-radius: 20px; min-width: 52px; }
+.onglets a[aria-current="page"] { color: var(--lien); }
+.onglets svg { width: 22px; height: 22px; }
+.ajouter {
+  position: absolute; right: 16px; bottom: 28px; width: 56px; height: 56px; border-radius: 50%;
+  display: grid; place-items: center; padding: 0;
+}
+.ajouter svg { width: 24px; height: 24px; }
+
+/* La fenêtre d'ajout : une feuille en verre qui monte du bas */
+.voile { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.35); }
+.feuille {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; border-radius: 32px; padding: 10px 20px 24px;
+}
+.feuille .poignee { width: 36px; height: 5px; border-radius: 3px; background: var(--texte-2); opacity: 0.5; margin: 0 auto 14px; }
+.feuille header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.feuille header h2 { font-size: 17px; margin: 0; }
+.champ { display: block; margin-bottom: 12px; }
+.champ span { display: block; font-size: 13px; color: var(--texte-2); margin-bottom: 4px; }
+.champ input, .champ select { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--filet); background: var(--carte); }
+.segments { display: flex; gap: 2px; padding: 2px; border-radius: 12px; background: var(--carte); border: 1px solid var(--filet); }
+.segments button { flex: 1; border: 0; background: transparent; min-height: 38px; border-radius: 10px; color: var(--texte-2); cursor: pointer; }
+.segments button[aria-pressed="true"] { background: var(--sureleve); color: var(--texte); font-weight: 600; }
+.depot { border: 1px dashed var(--texte-2); border-radius: 14px; padding: 14px; text-align: center; font-size: 13px; color: var(--texte-2); background: var(--carte); }
+.feuille .plein { width: 100%; min-height: 48px; margin-top: 16px; font-size: 17px; }
+
+/* ---------- Le PC ---------- */
+.pc { width: 1100px; height: 700px; border-radius: 16px; overflow: hidden; position: relative; background: var(--fond); border: 1px solid var(--filet); }
+.pc .ecran { height: 100%; overflow-y: auto; padding: 96px 32px 32px; }
+.barre {
+  position: absolute; top: 12px; left: 12px; right: 12px; height: 60px; border-radius: 20px;
+  display: flex; align-items: center; gap: 16px; padding: 0 14px 0 20px; z-index: 2;
+}
+.barre .nom { font-weight: 700; font-size: 17px; margin-right: 8px; }
+.barre .segments { background: transparent; border: 0; width: 360px; }
+.barre .segments button[aria-pressed="true"] { background: var(--carte); }
+.barre input { margin-left: auto; width: 240px; min-height: 36px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--filet); background: var(--carte); }
+table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--carte); border-radius: 18px; overflow: hidden; }
+th, td { text-align: left; padding: 13px 16px; border-top: 1px solid var(--filet); }
+th { font-size: 13px; font-weight: 600; color: var(--texte-2); border-top: 0; }
+td a { color: var(--lien); text-decoration: underline; text-underline-offset: 3px; }
+tr:hover td { background: var(--sureleve); }
+.resume { display: flex; gap: 12px; margin-bottom: 20px; }
+.resume div { padding: 14px 18px; border-radius: 16px; background: var(--carte); min-width: 170px; }
+.resume strong { display: block; font-size: 22px; }
+</style>
+</head>
+<body>
+
+<!-- Le filtre de réfraction : un bruit doux qui déplace légèrement ce qu'on voit à travers le verre. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="refraction" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="bruit"/>
+    <feDisplacementMap in="SourceGraphic" in2="bruit" scale="28" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
+<div class="commandes" role="toolbar" aria-label="Réglages de la planche">
+  <h1>Planche : app Candidatures</h1>
+  <div class="choix" data-attr="data-theme">
+    <button aria-pressed="true" data-val="sombre">Sombre</button><button aria-pressed="false" data-val="clair">Clair</button>
+  </div>
+  <div class="choix" data-attr="data-verre">
+    <button aria-pressed="true" data-val="actif">Verre</button><button aria-pressed="false" data-val="reduit">Transparence réduite</button>
+  </div>
+  <div class="choix" data-attr="data-refraction">
+    <button aria-pressed="true" data-val="non">Flou seul</button><button aria-pressed="false" data-val="oui">Réfraction (Chrome)</button>
+  </div>
+  <span class="petit second">Données fictives.</span>
+</div>
+
+<main class="maquettes">
+
+  <!-- 1. Accueil sur téléphone : ce qu'il faut faire aujourd'hui -->
+  <section>
+    <p class="legende">1. Accueil (téléphone)</p>
+    <div class="tel">
+      <div class="ecran">
+        <p class="date">Samedi 5 décembre</p>
+        <h2 class="titre">Aujourd'hui</h2>
+
+        <div class="semaine">
+          <svg class="anneau" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+            <circle class="piste" cx="32" cy="32" r="27" fill="none" stroke-width="7"/>
+            <circle class="plein" cx="32" cy="32" r="27" fill="none" stroke-width="7" stroke-linecap="round"
+              stroke-dasharray="101.8 169.6" transform="rotate(-90 32 32)"/>
+          </svg>
+          <div>
+            <div class="chiffre">3 sur 5<small>cette semaine</small></div>
+            <p class="second">Il t'en reste deux à envoyer avant dimanche. Tu te l'es promis.</p>
+          </div>
+        </div>
+
+        <h3>À relancer aujourd'hui</h3>
+        <ul class="liste">
+          <li><div class="quoi"><strong>Atelier Nord</strong><span>Stage développeur web · envoyée il y a 10 jours</span></div><button class="bouton second-plan">Relancé</button></li>
+          <li><div class="quoi"><strong>Kestrel Logistique</strong><span>Alternance développeur Go · envoyée il y a 12 jours</span></div><button class="bouton second-plan">Relancé</button></li>
+        </ul>
+
+        <h3>Entretiens à venir</h3>
+        <ul class="liste">
+          <li><div class="quoi"><strong>Banque Lumen</strong><span>Alternance cloud · mardi 8 décembre, 14 h 30</span></div><span class="statut">Entretien</span></li>
+        </ul>
+
+        <h3>Dernières réponses</h3>
+        <ul class="liste">
+          <li><div class="quoi"><strong>Studio Ferrant</strong><span>Stage fullstack · il y a 2 jours</span></div><span class="statut accepte">Accepté</span></li>
+          <li><div class="quoi"><strong>Opale Santé</strong><span>Alternance data · il y a 4 jours</span></div><span class="statut refus">Refus</span></li>
+          <li><div class="quoi"><strong>Maison Vercors</strong><span>Stage développeur mobile · il y a 6 jours</span></div><span class="statut refus">Refus</span></li>
+        </ul>
+      </div>
+
+      <nav class="onglets verre" aria-label="Navigation">
+        <a href="#" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Aujourd'hui</a>
+        <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Candidatures</a>
+        <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Bilan</a>
+        <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Réglages</a>
+      </nav>
+      <button class="ajouter bouton plein" aria-label="Ajouter une candidature"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+  </section>
+
+  <!-- 2. Ajouter une candidature : la feuille en verre au-dessus de la liste -->
+  <section>
+    <p class="legende">2. Ajouter une candidature (téléphone)</p>
+    <div class="tel">
+      <div class="ecran" aria-hidden="true">
+        <p class="date">Candidatures</p>
+        <h2 class="titre">Toutes</h2>
+        <ul class="liste">
+          <li><div class="quoi"><strong>Atelier Nord</strong><span>Stage développeur web</span></div><span class="statut">Envoyée</span></li>
+          <li><div class="quoi"><strong>Kestrel Logistique</strong><span>Alternance développeur Go</span></div><span class="statut">Envoyée</span></li>
+          <li><div class="quoi"><strong>Banque Lumen</strong><span>Alternance cloud</span></div><span class="statut">Entretien</span></li>
+          <li><div class="quoi"><strong>Studio Ferrant</strong><span>Stage fullstack</span></div><span class="statut accepte">Accepté</span></li>
+          <li><div class="quoi"><strong>Opale Santé</strong><span>Alternance data</span></div><span class="statut refus">Refus</span></li>
+        </ul>
+      </div>
+      <div class="voile"></div>
+      <form class="feuille verre" aria-label="Nouvelle candidature" onsubmit="return false">
+        <div class="poignee"></div>
+        <header><h2>Nouvelle candidature</h2><button type="button" class="bouton second-plan">Annuler</button></header>
+        <label class="champ"><span>Entreprise</span><input value="Nimbus Énergie"></label>
+        <label class="champ"><span>Poste</span><input value="Alternance DevOps"></label>
+        <div class="champ"><span>Type</span>
+          <div class="segments"><button type="button" aria-pressed="false">Stage</button><button type="button" aria-pressed="true">Alternance</button><button type="button" aria-pressed="false">Emploi</button></div>
+        </div>
+        <label class="champ"><span>Lien de l'offre</span><input value="https://exemple.fr/offres/1234"></label>
+        <label class="champ"><span>Source</span><select><option>Welcome to the Jungle</option><option>LinkedIn</option><option>Indeed</option><option>Jobboard de l'école</option></select></label>
+        <div class="depot">Joindre le CV, la lettre ou l'offre<br>PDF, DOCX, ODT, TXT ou MD, 10 Mo au plus</div>
+        <button type="submit" class="bouton plein">Enregistrer</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- 3. La liste sur PC : la barre de filtres en verre flotte au-dessus du tableau -->
+  <section>
+    <p class="legende">3. Candidatures (PC)</p>
+    <div class="pc">
+      <div class="barre verre">
+        <span class="nom">Candidatures</span>
+        <div class="segments" role="group" aria-label="Type"><button aria-pressed="true">Toutes</button><button aria-pressed="false">Stage</button><button aria-pressed="false">Alternance</button><button aria-pressed="false">Emploi</button></div>
+        <input type="search" placeholder="Chercher une entreprise" aria-label="Chercher une entreprise">
+        <button class="bouton plein">Ajouter</button>
+      </div>
+      <div class="ecran">
+        <div class="resume">
+          <div><span class="petit second">Cette semaine</span><strong>3 sur 5</strong></div>
+          <div><span class="petit second">À relancer</span><strong>2</strong></div>
+          <div><span class="petit second">Taux de réponse (30 j)</span><strong>38 %</strong></div>
+        </div>
+        <table>
+          <thead><tr><th>Entreprise</th><th>Poste</th><th>Type</th><th>Envoyée le</th><th>Relance</th><th>Statut</th><th>Offre</th></tr></thead>
+          <tbody>
+            <tr><td>Atelier Nord</td><td>Développeur web</td><td>Stage</td><td>25/11/2026</td><td>05/12/2026</td><td><span class="statut">Envoyée</span></td><td><a href="#">offre</a></td></tr>
+            <tr><td>Kestrel Logistique</td><td>Développeur Go</td><td>Alternance</td><td>23/11/2026</td><td>03/12/2026</td><td><span class="statut">Relancée</span></td><td><a href="#">offre</a></td></tr>
+            <tr><td>Banque Lumen</td><td>Ingénieur cloud</td><td>Alternance</td><td>20/11/2026</td><td>—</td><td><span class="statut">Entretien</span></td><td><a href="#">offre</a></td></tr>
+            <tr><td>Studio Ferrant</td><td>Fullstack</td><td>Stage</td><td>18/11/2026</td><td>—</td><td><span class="statut accepte">Accepté</span></td><td><a href="#">offre</a></td></tr>
+            <tr><td>Opale Santé</td><td>Data</td><td>Alternance</td><td>16/11/2026</td><td>—</td><td><span class="statut refus">Refus</span></td><td><a href="#">offre</a></td></tr>
+            <tr><td>Maison Vercors</td><td>Développeur mobile</td><td>Stage</td><td>14/11/2026</td><td>—</td><td><span class="statut refus">Refus</span></td><td><a href="#">offre</a></td></tr>
+            <tr><td>Nimbus Énergie</td><td>DevOps</td><td>Alternance</td><td>—</td><td>—</td><td><span class="statut">À envoyer</span></td><td><a href="#">offre</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+// Les interrupteurs de la planche : chacun pose un attribut sur <html>, que le CSS lit.
+for (const groupe of document.querySelectorAll('.commandes .choix')) {
+  groupe.addEventListener('click', (e) => {
+    const bouton = e.target.closest('button');
+    if (!bouton) return;
+    document.documentElement.setAttribute(groupe.dataset.attr, bouton.dataset.val);
+    for (const b of groupe.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === bouton));
+  });
+}
+</script>
+</body>
+</html>
