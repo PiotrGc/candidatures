@@ -1,0 +1,14 @@
+{{/*
+  La page de connexion : un seul champ, le mot de passe. Reçoit une pageConnexion (connexion.go).
+*/}}{{define "contenu"}}
+<main class="connexion">
+  <h1 class="titre">Candidatures</h1>
+  <p class="second">Ton suivi de stage et d'alternance.</p>
+  <form method="post" action="/connexion">
+    {{if .Erreur}}<p class="erreur" role="alert">{{.Erreur}}</p>{{end}}
+    <label class="champ"><span>Mot de passe</span>
+      <input type="password" name="mot_de_passe" autocomplete="current-password" required autofocus></label>
+    <button type="submit" class="bouton plein large">Se connecter</button>
+  </form>
+</main>
+{{end}}

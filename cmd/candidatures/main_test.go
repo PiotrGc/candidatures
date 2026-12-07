@@ -1,0 +1,91 @@
+// Test du programme entier : il démarre, répond, et s'arrête proprement sur SIGTERM (le signal de
+// `docker stop`), avec le code de sortie 0. Le test se relance lui-même comme un vrai processus (le motif
+// « processus d'aide » de la bibliothèque standard) : c'est la seule façon d'envoyer un vrai signal.
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// TestProcessusAide n'est pas un vrai test : quand la variable CANDIDATURES_AIDE est posée, il devient le
+// programme (main), lancé par TestArretPropreSurSIGTERM.
+func TestProcessusAide(t *testing.T) {
+	if os.Getenv("CANDIDATURES_AIDE") != "1" {
+		t.Skip("lancé seulement par TestArretPropreSurSIGTERM")
+	}
+	os.Args = append([]string{"candidatures"}, strings.Fields(os.Getenv("CANDIDATURES_ARGS"))...)
+	main()
+	os.Exit(0)
+}
+
+func TestArretPropreSurSIGTERM(t *testing.T) {
+	dossier := t.TempDir()
+	secret := filepath.Join(dossier, "mdp")
+	if err := os.WriteFile(secret, []byte(rand.Text()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, annuler := context.WithTimeout(context.Background(), 30*time.Second)
+	defer annuler()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestProcessusAide$")
+	cmd.Env = append(os.Environ(), "CANDIDATURES_AIDE=1",
+		"CANDIDATURES_ARGS=-db "+filepath.Join(dossier, "c.db")+" -mot-de-passe "+secret+" -adresse 127.0.0.1:0")
+	sortie, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	lignes := bufio.NewScanner(sortie)
+
+	// 1. Il démarre : la première ligne dit « prêt sur http://127.0.0.1:<port> ».
+	if !lignes.Scan() || !strings.HasPrefix(lignes.Text(), "prêt sur http://") {
+		t.Fatalf("démarrage : %q", lignes.Text())
+	}
+	adresse := strings.Fields(lignes.Text())[2]
+	// 2. Il répond : sans session, la liste renvoie vers la connexion.
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Get(adresse + "/candidatures")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Errorf("GET /candidatures : %d, attendu 303", res.StatusCode)
+	}
+	// 3. SIGTERM : il écrit « arrêt propre » et sort avec le code 0, bien avant les 10 s de `docker stop`.
+	debut := time.Now()
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if !lignes.Scan() || lignes.Text() != "arrêt propre" {
+		t.Errorf("après SIGTERM : %q, attendu « arrêt propre »", lignes.Text())
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Errorf("code de sortie : %v, attendu 0", err)
+	}
+	if d := time.Since(debut); d > 5*time.Second {
+		t.Errorf("arrêt en %v, attendu moins de 5 s", d)
+	}
+}
+
+func TestOptionsObligatoires(t *testing.T) {
+	ctx := context.Background()
+	var sortie strings.Builder
+	if err := lancer(ctx, nil, &sortie); err == nil || !strings.Contains(err.Error(), "-mot-de-passe") {
+		t.Errorf("sans -mot-de-passe : %v", err)
+	}
+	if err := lancer(ctx, []string{"-mot-de-passe", filepath.Join(t.TempDir(), "absent")}, &sortie); err == nil {
+		t.Error("fichier de mot de passe absent accepté")
+	}
+}

@@ -1,0 +1,302 @@
+/*
+  Le style de l'app, d'après la planche validée le 05/12/2026 (design/planche.html) et la DA du projet.
+  Servi par internal/web (rendu.go) sous /statique/app.css, embarqué dans le binaire.
+  Règles : aucune couleur ailleurs que dans les tokens ci-dessous (scripts/contraste.py les lit et vérifie
+  chaque paire en AA) ; le verre seulement sur ce qui flotte (barres, bouton Ajouter, fenêtre) ; le contenu
+  sur des fonds opaques ; une seule courbe de mouvement, et rien ne bouge avec prefers-reduced-motion.
+*/
+
+/* ---------- Tokens ----------
+   light-dark(CLAIR, SOMBRE) : le navigateur prend la première valeur en thème clair, la seconde en sombre,
+   selon color-scheme. Sombre par défaut ; clair si l'appareil le demande (le choix dans l'app : V0.4). */
+:root {
+  color-scheme: dark;
+  --fond: light-dark(#F7F8FC, #121212);          /* 60 % */
+  --carte: light-dark(#ECEEF5, #1E1E1E);         /* 30 % */
+  --sureleve: light-dark(#DCDFEA, #2A2A2A);      /* 30 % : champs actifs, pastilles */
+  --filet: light-dark(#DCDFEA, #2A2A2A);
+  --texte: light-dark(#1A1A2E, #EDEDED);
+  --texte-2: light-dark(#5A5A6E, #A0A0A0);
+  --accent: light-dark(#272757, #6B6BC7);        /* 10 % : boutons pleins */
+  --accent-texte: light-dark(#FFFFFF, #FFFFFF);
+  --lien: light-dark(#272757, #9090D5);          /* 10 % : liens, filtre actif */
+  --succes: light-dark(#2F6E4E, #7FB89A);        /* le point de « accepté », jamais un fond */
+  --verre: light-dark(rgba(247, 248, 252, 0.84), rgba(28, 28, 30, 0.78));
+  --verre-bord: light-dark(rgba(255, 255, 255, 0.70), rgba(255, 255, 255, 0.12));
+  --verre-reflet: light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.20));
+  --voile: light-dark(rgba(26, 26, 46, 0.30), rgba(0, 0, 0, 0.45));
+  --ombre: light-dark(rgba(26, 26, 46, 0.14), rgba(0, 0, 0, 0.45));
+  --reflet-bouton: light-dark(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.28));
+  --ombre-bouton: light-dark(rgba(26, 26, 46, 0.20), rgba(0, 0, 0, 0.25));
+  --courbe: cubic-bezier(0.32, 0.72, 0, 1);      /* décélération douce, façon iOS */
+  --duree: 240ms;
+}
+@media (prefers-color-scheme: light) {
+  :root { color-scheme: light; }
+}
+
+/* ---------- Bases ---------- */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100dvh; background: var(--fond); color: var(--texte);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums; /* les dates restent alignées en colonne */
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--lien); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--lien); outline-offset: 2px; border-radius: 6px; }
+button, input, textarea { font: inherit; color: inherit; }
+h1, h2, h3 { text-wrap: balance; }
+.second { color: var(--texte-2); }
+/* Caché à l'écran mais lu par les lecteurs d'écran. */
+.cache {
+  position: absolute !important; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+/* ---------- Le verre : seulement la couche qui flotte ----------
+   Un fond à 78 % (sombre) ou 84 % (clair) : le minimum mesuré pour que le texte posé dessus reste AA quel
+   que soit ce qui passe derrière. Le flou saturé, le filet clair en haut (le reflet), l'ombre douce. */
+.verre {
+  background: var(--verre);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--verre-bord);
+  box-shadow: inset 0 1px 0 var(--verre-reflet), 0 10px 30px var(--ombre);
+}
+/* Transparence réduite (réglage du système, là où le navigateur le connaît ; l'interrupteur de l'app
+   arrive en V0.4, pour Safari) : plus de flou, un fond plein. */
+@media (prefers-reduced-transparency: reduce) {
+  .verre { background: var(--sureleve); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ---------- Boutons ---------- */
+.bouton {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 0; border-radius: 999px; padding: 8px 16px; min-height: 44px;
+  font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.bouton.second-plan { background: var(--sureleve); color: var(--texte); }
+/* Les boutons pleins restent opaques (le bleu à travers le verre ne passerait pas AA), avec le reflet. */
+.bouton.plein {
+  background: var(--accent); color: var(--accent-texte);
+  box-shadow: inset 0 1px 0 var(--reflet-bouton), 0 6px 18px var(--ombre-bouton);
+}
+.bouton.large { width: 100%; min-height: 48px; font-size: 17px; }
+.bouton svg, .retour svg {
+  width: 20px; height: 20px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.lien-bouton {
+  background: none; border: 0; padding: 10px 0; min-height: 44px; cursor: pointer;
+  color: var(--lien); text-decoration: underline; text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  .bouton.plein:hover { filter: brightness(1.08); }
+  .bouton.second-plan:hover { background: var(--filet); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bouton { transition: transform var(--duree) var(--courbe); }
+  .bouton:active { transform: scale(0.97); }
+}
+
+/* ---------- Segments (filtres de type, choix dans les formulaires) ---------- */
+.segments { display: flex; gap: 2px; padding: 2px; border-radius: 12px; }
+.segments a, .segments label span {
+  display: grid; place-items: center; min-height: 36px; padding: 0 12px; border-radius: 10px;
+  color: var(--texte-2); text-decoration: none;
+}
+.segments a { flex: 1; }
+.segments a[aria-current="page"] { background: var(--carte); color: var(--texte); font-weight: 600; }
+/* Les boutons radio des formulaires : la vraie case est invisible par-dessus le libellé, qui sert de bouton.
+   Elle reste dans la page : le clavier et les lecteurs d'écran la trouvent. */
+.segments label { flex: 1; position: relative; }
+.segments input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.segments input:checked + span { background: var(--sureleve); color: var(--texte); font-weight: 600; }
+.segments input:focus-visible + span { outline: 2px solid var(--lien); outline-offset: 2px; }
+
+/* ---------- La barre ---------- */
+.nom { margin: 0; font-weight: 700; }
+.nom a { color: var(--texte); text-decoration: none; }
+.retour {
+  display: inline-flex; align-items: center; gap: 2px; min-height: 44px;
+  color: var(--lien); font-weight: 600; text-decoration: none;
+}
+.recherche input {
+  width: 100%; min-height: 36px; padding: 6px 12px; border-radius: 10px;
+  border: 1px solid var(--filet); background: var(--carte);
+}
+
+/* ---------- Le contenu ---------- */
+.titre { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 6px; overflow-wrap: anywhere; }
+.resume { display: flex; gap: 12px; margin: 0 0 16px; }
+.resume p { margin: 0; padding: 14px 18px; border-radius: 16px; background: var(--carte); min-width: 170px; }
+.resume span { display: block; font-size: 13px; color: var(--texte-2); }
+.resume strong { display: block; font-size: 22px; }
+
+/* Les filtres de statut : des pastilles qui défilent sur une ligne si elles ne tiennent pas. */
+.puces { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; margin: 0 0 12px; scrollbar-width: none; }
+.puces a {
+  flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px;
+  border-radius: 999px; border: 1px solid transparent; background: var(--carte);
+  color: var(--texte-2); text-decoration: none;
+}
+.puces a[aria-current="page"] { color: var(--lien); border-color: var(--lien); font-weight: 600; }
+
+/* Le tableau : opaque, jamais en verre. */
+.tableau { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--carte); border-radius: 18px; overflow: hidden; }
+.tableau th, .tableau td { text-align: left; padding: 13px 16px; border-top: 1px solid var(--filet); overflow-wrap: anywhere; }
+.tableau th { font-size: 13px; font-weight: 600; color: var(--texte-2); border-top: 0; }
+.tableau tr { position: relative; }
+.entreprise a { color: var(--texte); font-weight: 600; text-decoration: none; }
+/* Toute la ligne mène à la fiche : le lien de l'entreprise s'étend sur la ligne entière (::after). */
+.entreprise a::after { content: ""; position: absolute; inset: 0; }
+.entreprise a:focus-visible { outline: none; }
+.entreprise a:focus-visible::after { outline: 2px solid var(--lien); outline-offset: -2px; border-radius: 4px; }
+.offre a { position: relative; z-index: 1; }
+.a-relancer { font-weight: 600; }
+@media (hover: hover) { .tableau tbody tr:hover td { background: var(--sureleve); } }
+
+/* Les pastilles de statut : neutres ; un point vert pour « accepté », barré pour « refus ». */
+.statut {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  font-size: 13px; background: var(--sureleve); color: var(--texte); white-space: nowrap;
+}
+.statut.accepte::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--succes); }
+.statut.refus { color: var(--texte-2); text-decoration: line-through; }
+
+.vide { background: var(--carte); border-radius: 18px; padding: 28px 20px; text-align: center; }
+.vide p { margin: 0 0 12px; }
+.deconnexion { margin-top: 32px; text-align: center; }
+
+/* ---------- La fiche ---------- */
+.sous-titre { color: var(--texte-2); margin: 0 0 12px; overflow-wrap: anywhere; }
+.etat-fiche { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0; }
+.rappel { font-size: 13px; font-weight: 600; }
+.bloc { margin-top: 32px; }
+.bloc h2 { font-size: 17px; margin: 0 0 12px; }
+.bloc h3 { font-size: 13px; font-weight: 600; color: var(--texte-2); margin: 20px 0 6px; }
+.passages { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.passages .quand { margin: 0; width: 180px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Les détails et l'historique : des listes opaques à lignes, comme sur la planche. */
+.details, .historique { margin: 0; padding: 0; list-style: none; background: var(--carte); border-radius: 18px; overflow: hidden; }
+.details div, .historique li {
+  display: flex; justify-content: space-between; gap: 16px; padding: 13px 16px; border-top: 1px solid var(--filet);
+}
+.details div:first-child, .historique li:first-child { border-top: 0; }
+.details dt, .historique time { color: var(--texte-2); flex: none; }
+.details dd { margin: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.notes { margin: 0; padding: 14px 16px; background: var(--carte); border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.actions-fiche { display: flex; align-items: center; gap: 20px; margin-top: 32px; }
+
+/* ---------- Formulaires et fenêtre ---------- */
+.champ { display: block; margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.champ > span, .champ legend { display: block; font-size: 13px; color: var(--texte-2); margin: 0 0 4px; padding: 0; }
+.champ input:not([type="radio"]), .champ textarea {
+  width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--filet); background: var(--carte);
+}
+.champ textarea { min-height: 88px; resize: vertical; }
+.formulaire .segments { background: var(--carte); border: 1px solid var(--filet); }
+.cote-a-cote { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.date-envoi { margin: 10px 0 0; }
+/* La date d'envoi ne sert que si la candidature est déjà envoyée : cachée sinon, sans JavaScript (:has). */
+.champ:has(input[value="a_envoyer"]:checked) .date-envoi { display: none; }
+.erreur { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--sureleve); color: var(--texte); font-weight: 600; }
+
+/* La fenêtre (élément <dialog>) : une feuille en verre qui monte du bas sur téléphone. */
+dialog.feuille {
+  position: fixed; inset: auto 8px 8px; margin: 0; width: auto; max-width: none;
+  max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 32px; padding: 10px 20px 24px; color: var(--texte); z-index: 10;
+}
+dialog.feuille::backdrop { background: var(--voile); }
+.poignee { width: 36px; height: 5px; border-radius: 3px; background: var(--texte-2); opacity: 0.5; margin: 0 auto 14px; }
+.feuille header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.feuille h2 { font-size: 17px; margin: 0; }
+.feuille .large { margin-top: 8px; }
+/* @starting-style : l'état de départ quand la fenêtre apparaît. Elle monte de 32 px en 240 ms. */
+@media (prefers-reduced-motion: no-preference) {
+  dialog.feuille { transition: transform var(--duree) var(--courbe), opacity var(--duree) var(--courbe); }
+  @starting-style {
+    dialog.feuille[open] { transform: translateY(32px); opacity: 0; }
+  }
+}
+
+/* ---------- Connexion, confirmation, erreurs ---------- */
+.connexion { max-width: 400px; margin: 0 auto; padding: max(14vh, 48px) 20px 48px; }
+.connexion form { margin-top: 28px; }
+.confirmer { padding-top: max(14vh, 48px); }
+.confirmer .actions { margin-top: 24px; }
+
+/* ---------- Téléphone (moins de 760 px) ----------
+   Le titre et la recherche en haut, dans le flux. Les types dans une barre en verre fixée en bas, et le
+   bouton rond « Ajouter » à côté (planche, maquette 1). Chaque ligne du tableau devient une ligne de liste. */
+@media (max-width: 759.98px) {
+  .pc { display: none; }
+  /* Sur téléphone, la barre du haut n'est pas en verre : seuls ses morceaux fixés en bas le sont. */
+  .barre { padding: max(20px, env(safe-area-inset-top)) 20px 0; }
+  .nom { font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; margin: 8px 0 16px; }
+  .recherche input, .champ input:not([type="radio"]), .champ textarea { font-size: 17px; } /* 16 px et plus : iOS ne zoome pas */
+  .recherche input { min-height: 44px; }
+  .types {
+    position: fixed; z-index: 5; left: 16px; right: 84px; bottom: max(20px, env(safe-area-inset-bottom));
+    height: 60px; padding: 6px; border-radius: 30px;
+  }
+  .types a { min-height: 46px; padding: 0 4px; border-radius: 24px; font-size: 13px; }
+  .ajouter {
+    position: fixed; z-index: 5; right: 16px; bottom: max(22px, calc(env(safe-area-inset-bottom) + 2px));
+    width: 56px; height: 56px; padding: 0; border-radius: 50%;
+  }
+  .ajouter svg { width: 24px; height: 24px; }
+  .ajouter span { display: none; }
+  .contenu { padding: 16px 20px 120px; }
+  .barre-fiche + .contenu { padding-top: 4px; }
+  .resume p { flex: 1; min-width: 0; }
+  .puces { margin-inline: -20px; padding-inline: 20px; }
+  /* Le tableau devient une liste : une grille de deux colonnes par ligne, l'entreprise et le poste à
+     gauche, le statut à droite ; les colonnes « PC » sont cachées. */
+  .tableau thead { display: none; }
+  .tableau, .tableau tbody { display: block; }
+  .tableau tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center;
+    padding: 14px 16px; border-top: 1px solid var(--filet);
+  }
+  .tableau tbody tr:first-child { border-top: 0; }
+  .tableau td { display: block; padding: 0; border: 0; }
+  .tableau td.entreprise, .tableau td.poste { grid-column: 1; }
+  .tableau td.poste { font-size: 13px; color: var(--texte-2); }
+  .tableau td.etat { grid-column: 2; grid-row: 1 / span 2; }
+  .passages .quand { width: 100%; }
+}
+
+/* ---------- PC (760 px et plus) ----------
+   La barre en verre flotte en haut, au-dessus du contenu qui défile (planche, maquette 3). */
+@media (min-width: 760px) {
+  .tel { display: none; }
+  .barre {
+    position: fixed; z-index: 5; top: 12px; left: 12px; right: 12px; height: 60px; border-radius: 20px;
+    display: flex; align-items: center; gap: 16px; padding: 0 12px 0 20px;
+  }
+  /* Dans la barre (déjà en verre), les types ne sont pas un second verre. */
+  .types.verre { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .nom { font-size: 17px; margin-right: 8px; }
+  .types { width: 380px; }
+  .recherche { margin-left: auto; width: 260px; }
+  .bouton { min-height: 36px; }
+  .bouton.large { min-height: 48px; }
+  .contenu { max-width: 1200px; margin: 0 auto; padding: 96px 32px 48px; }
+  .etroit { max-width: 720px; }
+  .confirmer { padding-top: max(14vh, 96px); }
+  dialog.feuille {
+    inset: 0; margin: auto; width: min(560px, calc(100vw - 48px)); height: fit-content;
+    max-height: calc(100dvh - 48px); border-radius: 24px; padding: 20px 28px 28px;
+  }
+  .poignee { display: none; }
+}
+/* Sur téléphone, la barre du haut n'est pas en verre (placé après la règle .verre pour la remplacer). */
+@media (max-width: 759.98px) {
+  .barre.verre { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

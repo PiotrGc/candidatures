@@ -1,0 +1,21 @@
+{{/*
+  Le squelette de toutes les pages. Chaque page définit le bloc « contenu ».
+  Ni script ni style écrit dans la page : la CSP les refuse (voir serveur.go). Tout est dans statique/.
+  Le thème suit l'appareil (sombre par défaut) : c'est app.css qui le fait, avec light-dark().
+*/}}{{define "base"}}<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<title>{{.Titre}} · Candidatures</title>
+<link rel="icon" href="/statique/icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/statique/app.css">
+<script src="/statique/app.js" defer></script>
+</head>
+<body>
+{{template "contenu" .}}
+</body>
+</html>
+{{end}}

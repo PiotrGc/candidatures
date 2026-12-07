@@ -1,0 +1,413 @@
+// Les écrans des candidatures : la liste (avec ses filtres), la fiche, ajouter, modifier, changer de
+// statut, annuler le dernier changement, supprimer.
+// Utilisé par : serveur.go (les routes). Chaque page passe d'abord par le garde « prive » (connexion.go).
+// Après chaque écriture réussie, la réponse est une redirection 303 vers une page à lire (motif
+// « Post/Redirect/Get ») : recharger la page ne renvoie pas le formulaire une seconde fois.
+package web
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/PiotrGc/candidatures/internal/base"
+	c "github.com/PiotrGc/candidatures/internal/candidature"
+)
+
+// aujourdhui : le jour qu'il est à Paris (voir candidature.JourDe).
+func (a *App) aujourdhui() c.Jour { return c.JourDe(a.maintenant()) }
+
+// ---------- La liste ----------
+
+// filtre : un lien de filtre (type ou statut), avec l'adresse qui garde les autres filtres.
+type filtre struct {
+	Libelle, URL string
+	Actif        bool
+}
+
+// ligne : une candidature dans la liste, déjà mise en forme.
+type ligne struct {
+	ID                            int64
+	Entreprise, Poste, Type, Lien string
+	EnvoyeeLe, Relance            string
+	ARelancer                     bool
+	Statut                        c.Statut
+	StatutLibelle                 string
+}
+
+// pageListe : les données de gabarits/liste.html.
+type pageListe struct {
+	Titre                 string
+	Types, Statuts        []filtre
+	Type, Statut, Cherche string // les filtres en cours, pour les garder dans la recherche
+	Lignes                []ligne
+	Total                 int // toutes les candidatures, filtres ou pas : 0 = l'app est vide
+	Semaine, Objectif     int
+	ARelancer             int
+	Feuille               *feuille // la fenêtre d'ajout, ouverte sur /candidatures/nouvelle
+}
+
+// lireFiltres lit les filtres de l'adresse (?type=stage&statut=envoyee&q=nord). Une valeur inconnue est
+// ignorée (= pas de filtre) ; la recherche est coupée à 200 caractères.
+func lireFiltres(q url.Values) (typ c.Type, statut c.Statut, cherche string) {
+	typ, _ = c.LireType(q.Get("type"))
+	statut, _ = c.LireStatut(q.Get("statut"))
+	cherche = strings.TrimSpace(q.Get("q"))
+	if r := []rune(cherche); len(r) > 200 {
+		cherche = string(r[:200])
+	}
+	return typ, statut, cherche
+}
+
+// adresseListe construit l'adresse de la liste avec ces filtres (les vides sont omis).
+func adresseListe(typ c.Type, statut c.Statut, cherche string) string {
+	q := url.Values{}
+	if typ != "" {
+		q.Set("type", string(typ))
+	}
+	if statut != "" {
+		q.Set("statut", string(statut))
+	}
+	if cherche != "" {
+		q.Set("q", cherche)
+	}
+	if len(q) == 0 {
+		return "/candidatures"
+	}
+	return "/candidatures?" + q.Encode()
+}
+
+// garder dit si la candidature passe les filtres. La recherche ignore les majuscules et porte sur
+// l'entreprise et le poste.
+func garder(cand c.Candidature, typ c.Type, statut c.Statut, cherche string) bool {
+	if typ != "" && cand.Type != typ {
+		return false
+	}
+	if statut != "" && cand.Statut != statut {
+		return false
+	}
+	if cherche != "" {
+		texte := strings.ToLower(cand.Entreprise + " " + cand.Poste)
+		return strings.Contains(texte, strings.ToLower(cherche))
+	}
+	return true
+}
+
+// liste : GET /candidatures.
+func (a *App) liste(w http.ResponseWriter, r *http.Request) {
+	a.afficherListe(w, r, http.StatusOK, nil)
+}
+
+// nouvelle : GET /candidatures/nouvelle, la liste avec la fenêtre d'ajout ouverte par-dessus. Sans
+// JavaScript, la fenêtre s'affiche quand même (attribut open) ; avec, elle devient modale (app.js).
+func (a *App) nouvelle(w http.ResponseWriter, r *http.Request) {
+	f := formulaire{EnvoyeeLe: a.aujourdhui().String()}
+	a.afficherListe(w, r, http.StatusOK, nouvelleFeuille("Nouvelle candidature", "/candidatures", "/candidatures", f, true))
+}
+
+// afficherListe rend la liste filtrée, la plus récente en haut, et le résumé de la semaine.
+func (a *App) afficherListe(w http.ResponseWriter, r *http.Request, statutHTTP int, fe *feuille) {
+	toutes, err := a.base.Lister()
+	if err != nil {
+		a.erreurInterne(w, err)
+		return
+	}
+	typ, statut, cherche := lireFiltres(r.URL.Query())
+	jour := a.aujourdhui()
+	p := pageListe{Titre: "Candidatures", Type: string(typ), Statut: string(statut), Cherche: cherche,
+		Total: len(toutes), Objectif: c.ObjectifSemaine, Semaine: c.EnvoyeesDansLaSemaine(toutes, jour), Feuille: fe}
+
+	p.Types = append(p.Types, filtre{"Toutes", adresseListe("", statut, cherche), typ == ""})
+	for _, t := range c.Types() {
+		p.Types = append(p.Types, filtre{libellesTypes[t], adresseListe(t, statut, cherche), typ == t})
+	}
+	p.Statuts = append(p.Statuts, filtre{"Tous les statuts", adresseListe(typ, "", cherche), statut == ""})
+	for _, s := range c.Statuts() {
+		p.Statuts = append(p.Statuts, filtre{s.Libelle(), adresseListe(typ, s, cherche), statut == s})
+	}
+
+	// Lister rend de la plus ancienne à la plus récente : on parcourt à l'envers.
+	for _, cand := range slices.Backward(toutes) {
+		aRelancer := cand.ARelancer(jour, c.DelaiRelance)
+		if aRelancer {
+			p.ARelancer++
+		}
+		if !garder(cand, typ, statut, cherche) {
+			continue
+		}
+		relance := "—"
+		if le, ok := cand.RelanceLe(c.DelaiRelance); ok {
+			relance = dateCourte(le)
+		}
+		p.Lignes = append(p.Lignes, ligne{ID: cand.ID, Entreprise: cand.Entreprise, Poste: cand.Poste,
+			Type: libellesTypes[cand.Type], Lien: cand.Lien, EnvoyeeLe: dateCourte(cand.EnvoyeeLe), Relance: relance,
+			ARelancer: aRelancer, Statut: cand.Statut, StatutLibelle: cand.Statut.Libelle()})
+	}
+	a.rendre(w, statutHTTP, "liste", p)
+}
+
+// creer : POST /candidatures. Valide : la candidature est créée, retour à la liste. Sinon : 422 et la
+// fenêtre rouverte avec le message et ce que Piotr avait tapé.
+func (a *App) creer(w http.ResponseWriter, r *http.Request) {
+	if !a.lirePost(w, r) {
+		return
+	}
+	f := lireFormulaire(r)
+	cand, err := f.creation()
+	if err != nil {
+		fe := nouvelleFeuille("Nouvelle candidature", "/candidatures", "/candidatures", f, true)
+		fe.Erreur = phrase(err)
+		a.afficherListe(w, r, http.StatusUnprocessableEntity, fe)
+		return
+	}
+	if _, err := a.base.Creer(cand); err != nil {
+		a.erreurInterne(w, err)
+		return
+	}
+	http.Redirect(w, r, "/candidatures", http.StatusSeeOther)
+}
+
+// ---------- La fiche ----------
+
+// bouton : un passage de statut possible, sur la fiche.
+type bouton struct {
+	Vers, Libelle string
+	Principal     bool
+}
+
+// lignePassage : une ligne de l'historique, mise en forme.
+type lignePassage struct{ Libelle, Le, Iso string }
+
+// pageFiche : les données de gabarits/fiche.html.
+type pageFiche struct {
+	Titre                                    string
+	ID                                       int64
+	Entreprise, Poste, Type, Lien, LienCourt string
+	Lieu, Source, Notes                      string
+	Statut                                   c.Statut
+	StatutLibelle                            string
+	EnvoyeeLe, DernierContact, RelanceLe     string
+	ARelancer                                bool
+	Passages                                 []bouton
+	Aujourdhui                               string // AAAA-MM-JJ, la valeur par défaut du champ date
+	Erreur                                   string
+	Historique                               []lignePassage
+	Annulable                                string // le libellé du dernier passage, s'il peut être annulé
+	Feuille                                  *feuille
+}
+
+// libellesPassages : le texte du bouton qui mène à chaque statut.
+var libellesPassages = map[c.Statut]string{c.Envoyee: "Envoyée", c.Relancee: "Relancée", c.Entretien: "Entretien",
+	c.Refus: "Refus", c.Accepte: "Acceptée"}
+
+// principal : le passage le plus probable, en bouton plein (un seul par écran). Après un entretien, aucun :
+// l'app ne parie pas sur la réponse.
+var principal = map[c.Statut]c.Statut{c.AEnvoyer: c.Envoyee, c.Envoyee: c.Relancee, c.Relancee: c.Relancee}
+
+// lireID lit {id} dans l'adresse. Rend false (et une 404) si ce n'est pas un entier positif.
+func (a *App) lireID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		a.introuvable(w, r)
+		return 0, false
+	}
+	return id, true
+}
+
+// charger lit la candidature de l'adresse. Rend false si une réponse d'erreur est déjà partie (404, 500).
+func (a *App) charger(w http.ResponseWriter, r *http.Request) (c.Candidature, bool) {
+	id, ok := a.lireID(w, r)
+	if !ok {
+		return c.Candidature{}, false
+	}
+	cand, err := a.base.Obtenir(id)
+	if errors.Is(err, base.ErrIntrouvable) {
+		a.introuvable(w, r)
+		return cand, false
+	} else if err != nil {
+		a.erreurInterne(w, err)
+		return cand, false
+	}
+	return cand, true
+}
+
+// fiche : GET /candidatures/{id}.
+func (a *App) fiche(w http.ResponseWriter, r *http.Request) {
+	if cand, ok := a.charger(w, r); ok {
+		a.afficherFiche(w, http.StatusOK, cand, "", nil)
+	}
+}
+
+// afficherFiche rend la fiche, avec un message d'erreur ou la fenêtre de modification si besoin.
+func (a *App) afficherFiche(w http.ResponseWriter, statutHTTP int, cand c.Candidature, erreur string, fe *feuille) {
+	hist, err := a.base.Historique(cand.ID)
+	if err != nil {
+		a.erreurInterne(w, err)
+		return
+	}
+	jour := a.aujourdhui()
+	p := pageFiche{Titre: cand.Entreprise, ID: cand.ID, Entreprise: cand.Entreprise, Poste: cand.Poste,
+		Type: libellesTypes[cand.Type], Lien: cand.Lien, LienCourt: lienCourt(cand.Lien), Lieu: cand.Lieu,
+		Source: cand.Source, Notes: cand.Notes, Statut: cand.Statut, StatutLibelle: cand.Statut.Libelle(),
+		EnvoyeeLe: dateLongue(cand.EnvoyeeLe), DernierContact: dateLongue(cand.DernierContact), RelanceLe: "—",
+		ARelancer: cand.ARelancer(jour, c.DelaiRelance), Aujourdhui: jour.String(), Erreur: erreur, Feuille: fe}
+	if le, ok := cand.RelanceLe(c.DelaiRelance); ok {
+		p.RelanceLe = dateLongue(le)
+	}
+	for _, s := range c.Statuts() {
+		if c.PeutPasser(cand.Statut, s) {
+			p.Passages = append(p.Passages, bouton{string(s), libellesPassages[s], principal[cand.Statut] == s})
+		}
+	}
+	for _, h := range hist {
+		libelle := h.Vers.Libelle()
+		if h.De == "" {
+			libelle = "Ajoutée : " + strings.ToLower(libelle)
+		}
+		p.Historique = append(p.Historique, lignePassage{libelle, dateLongue(h.Le), h.Le.String()})
+	}
+	if len(hist) > 1 {
+		p.Annulable = hist[len(hist)-1].Vers.Libelle()
+	}
+	a.rendre(w, statutHTTP, "fiche", p)
+}
+
+// lienCourt : le nom du site de l'offre (« exemple.fr »), plus lisible que l'adresse entière.
+func lienCourt(lien string) string {
+	u, err := url.Parse(lien)
+	if err != nil || u.Host == "" {
+		return lien
+	}
+	return strings.TrimPrefix(u.Hostname(), "www.")
+}
+
+// changerStatut : POST /candidatures/{id}/statut, avec « vers » (le nouveau statut) et « le » (le jour).
+// Le passage est d'abord essayé sur la candidature lue (Passer, Valider) pour un message clair ;
+// base.ChangerStatut le refait dans sa transaction, au cas où la candidature aurait changé entre-temps.
+func (a *App) changerStatut(w http.ResponseWriter, r *http.Request) {
+	if !a.lirePost(w, r) {
+		return
+	}
+	cand, ok := a.charger(w, r)
+	if !ok {
+		return
+	}
+	vers, errStatut := c.LireStatut(r.PostFormValue("vers"))
+	le, errJour := c.LireJour(r.PostFormValue("le"))
+	var err error
+	switch {
+	case errStatut != nil:
+		err = errors.New("statut inconnu")
+	case errJour != nil:
+		err = errors.New("donne la date du changement (jour, mois, année)")
+	default:
+		var apres c.Candidature
+		if apres, err = cand.Passer(vers, le); err == nil {
+			err = apres.Valider()
+		}
+	}
+	if err == nil {
+		_, err = a.base.ChangerStatut(cand.ID, vers, le)
+		if err != nil && !errors.Is(err, c.ErrPassageInterdit) {
+			a.erreurInterne(w, err)
+			return
+		}
+	}
+	if err != nil {
+		a.afficherFiche(w, http.StatusUnprocessableEntity, cand, phrase(err), nil)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/candidatures/%d", cand.ID), http.StatusSeeOther)
+}
+
+// annuler : POST /candidatures/{id}/annuler, défait le dernier changement de statut.
+func (a *App) annuler(w http.ResponseWriter, r *http.Request) {
+	cand, ok := a.charger(w, r)
+	if !ok {
+		return
+	}
+	if _, err := a.base.AnnulerDernierPassage(cand.ID); errors.Is(err, c.ErrRienAAnnuler) {
+		a.afficherFiche(w, http.StatusUnprocessableEntity, cand, "Il n'y a aucun changement de statut à annuler.", nil)
+		return
+	} else if err != nil {
+		a.erreurInterne(w, err)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/candidatures/%d", cand.ID), http.StatusSeeOther)
+}
+
+// ---------- Modifier ----------
+
+// pageModifier : GET /candidatures/{id}/modifier, la fiche avec la fenêtre de modification ouverte.
+func (a *App) pageModifier(w http.ResponseWriter, r *http.Request) {
+	if cand, ok := a.charger(w, r); ok {
+		a.afficherFiche(w, http.StatusOK, cand, "", a.feuilleModifier(cand, depuisCandidature(cand)))
+	}
+}
+
+func (a *App) feuilleModifier(cand c.Candidature, f formulaire) *feuille {
+	adresse := fmt.Sprintf("/candidatures/%d", cand.ID)
+	return nouvelleFeuille("Modifier", adresse+"/modifier", adresse, f, false)
+}
+
+// modifier : POST /candidatures/{id}/modifier. Seuls les champs écrits à la main changent (voir
+// candidature.Modifiee) ; un statut ou des dates glissés dans la requête sont ignorés.
+func (a *App) modifier(w http.ResponseWriter, r *http.Request) {
+	if !a.lirePost(w, r) {
+		return
+	}
+	cand, ok := a.charger(w, r)
+	if !ok {
+		return
+	}
+	f := lireFormulaire(r)
+	saisie, err := f.champs()
+	if err == nil {
+		err = cand.Modifiee(saisie).Valider()
+	}
+	if err != nil {
+		fe := a.feuilleModifier(cand, f)
+		fe.Erreur = phrase(err)
+		a.afficherFiche(w, http.StatusUnprocessableEntity, cand, "", fe)
+		return
+	}
+	if _, err := a.base.Modifier(cand.ID, saisie); err != nil {
+		a.erreurInterne(w, err)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/candidatures/%d", cand.ID), http.StatusSeeOther)
+}
+
+// ---------- Supprimer ----------
+
+// pageSupprimer : GET /candidatures/{id}/supprimer, la confirmation. Une suppression ne se défait pas :
+// elle demande toujours un second clic, sur une page à part.
+func (a *App) pageSupprimer(w http.ResponseWriter, r *http.Request) {
+	if cand, ok := a.charger(w, r); ok {
+		a.rendre(w, http.StatusOK, "supprimer", struct {
+			Titre      string
+			ID         int64
+			Entreprise string
+		}{"Supprimer " + cand.Entreprise, cand.ID, cand.Entreprise})
+	}
+}
+
+// supprimer : POST /candidatures/{id}/supprimer. La candidature et son historique partent (ON DELETE CASCADE).
+func (a *App) supprimer(w http.ResponseWriter, r *http.Request) {
+	id, ok := a.lireID(w, r)
+	if !ok {
+		return
+	}
+	if err := a.base.Supprimer(id); errors.Is(err, base.ErrIntrouvable) {
+		a.introuvable(w, r)
+		return
+	} else if err != nil {
+		a.erreurInterne(w, err)
+		return
+	}
+	http.Redirect(w, r, "/candidatures", http.StatusSeeOther)
+}

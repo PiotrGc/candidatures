@@ -1,0 +1,50 @@
+{{/*
+  La fenêtre d'ajout et de modification : une feuille en verre qui monte du bas sur téléphone, une
+  fenêtre centrée sur PC (planche, maquette 2). Reçoit une *feuille (formulaire.go).
+  Rendue avec l'attribut « open » : sans JavaScript, elle s'affiche quand même ; app.js la rend modale
+  (le reste de la page devient inerte, Échap la ferme).
+*/}}{{define "feuille"}}
+<dialog class="feuille verre" open data-feuille data-retour="{{.Retour}}" aria-labelledby="titre-feuille">
+  <form method="post" action="{{.Action}}" class="formulaire" novalidate>
+    <div class="poignee" aria-hidden="true"></div>
+    <header>
+      <h2 id="titre-feuille">{{.Titre}}</h2>
+      <a class="bouton second-plan" href="{{.Retour}}">Annuler</a>
+    </header>
+    {{if .Erreur}}<p class="erreur" role="alert">{{.Erreur}}</p>{{end}}
+    <label class="champ"><span>Entreprise</span>
+      <input name="entreprise" value="{{.Valeurs.Entreprise}}" required maxlength="200" autocomplete="organization" autocapitalize="words"></label>
+    <label class="champ"><span>Poste</span>
+      <input name="poste" value="{{.Valeurs.Poste}}" required maxlength="200" autocomplete="off"></label>
+    <fieldset class="champ"><legend>Type</legend>
+      <div class="segments">{{range .Types}}
+        <label><input type="radio" name="type" value="{{.Valeur}}"{{if .Coche}} checked{{end}}><span>{{.Libelle}}</span></label>{{end}}
+      </div>
+    </fieldset>
+    <label class="champ"><span>Lien de l'offre</span>
+      <input name="lien" type="url" inputmode="url" value="{{.Valeurs.Lien}}" maxlength="2000" placeholder="https://" autocomplete="off"></label>
+    <div class="cote-a-cote">
+      <label class="champ"><span>Lieu</span>
+        <input name="lieu" value="{{.Valeurs.Lieu}}" maxlength="200" autocomplete="off"></label>
+      <label class="champ"><span>Source</span>
+        <input name="source" value="{{.Valeurs.Source}}" maxlength="200" list="sources" autocomplete="off"></label>
+    </div>
+    <datalist id="sources">
+      <option value="LinkedIn"></option><option value="Indeed"></option><option value="Welcome to the Jungle"></option>
+      <option value="Jobboard de l'école"></option><option value="La Bonne Alternance"></option><option value="Candidature spontanée"></option>
+    </datalist>
+    {{if .Creation}}
+    <fieldset class="champ"><legend>Où en est-elle ?</legend>
+      <div class="segments">{{range .Etats}}
+        <label><input type="radio" name="etat" value="{{.Valeur}}"{{if .Coche}} checked{{end}}><span>{{.Libelle}}</span></label>{{end}}
+      </div>
+      <label class="champ date-envoi"><span>Envoyée le (si déjà envoyée)</span>
+        <input name="envoyee_le" type="date" value="{{.Valeurs.EnvoyeeLe}}"></label>
+    </fieldset>
+    {{end}}
+    <label class="champ"><span>Notes</span>
+      <textarea name="notes" rows="3" maxlength="10000">{{.Valeurs.Notes}}</textarea></label>
+    <button type="submit" class="bouton plein large">Enregistrer</button>
+  </form>
+</dialog>
+{{end}}

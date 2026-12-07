@@ -1,0 +1,60 @@
+{{/*
+  La fiche d'une candidature : son statut et les passages possibles, ses détails, son historique.
+  Reçoit une pageFiche (pages.go). Contenu opaque (jamais en verre) ; seule la barre du haut flotte.
+*/}}{{define "contenu"}}
+<header class="barre barre-fiche verre">
+  <a class="retour" href="/candidatures"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Candidatures</a>
+</header>
+
+<main class="contenu etroit">
+  <h1 class="titre">{{.Entreprise}}</h1>
+  <p class="sous-titre">{{.Poste}} · {{.Type}}</p>
+  <p class="etat-fiche"><span class="statut {{.Statut}}">{{.StatutLibelle}}</span>{{if .ARelancer}}<span class="rappel">À relancer depuis le {{.RelanceLe}}</span>{{end}}</p>
+
+  <section class="bloc" aria-labelledby="t-statut">
+    <h2 id="t-statut">Changer de statut</h2>
+    {{if .Erreur}}<p class="erreur" role="alert">{{.Erreur}}</p>{{end}}
+    {{if .Passages}}
+    <form class="passages" method="post" action="/candidatures/{{.ID}}/statut">
+      <label class="champ quand"><span>Le</span><input type="date" name="le" value="{{.Aujourdhui}}" required></label>
+      <div class="actions">{{range .Passages}}
+        <button name="vers" value="{{.Vers}}" class="bouton {{if .Principal}}plein{{else}}second-plan{{end}}">{{.Libelle}}</button>{{end}}
+      </div>
+    </form>
+    {{else}}
+    <p class="second">Réponse reçue : cette candidature est terminée.</p>
+    {{end}}
+    {{if .Annulable}}
+    <form method="post" action="/candidatures/{{.ID}}/annuler">
+      <button class="lien-bouton">Annuler le dernier changement ({{.Annulable}})</button>
+    </form>
+    {{end}}
+  </section>
+
+  <section class="bloc" aria-labelledby="t-details">
+    <h2 id="t-details">Détails</h2>
+    <dl class="details">
+      <div><dt>Offre</dt><dd>{{if .Lien}}<a href="{{.Lien}}" target="_blank" rel="noopener noreferrer">{{.LienCourt}}<span class="cache"> (nouvel onglet)</span></a>{{else}}—{{end}}</dd></div>
+      <div><dt>Lieu</dt><dd>{{or .Lieu "—"}}</dd></div>
+      <div><dt>Source</dt><dd>{{or .Source "—"}}</dd></div>
+      <div><dt>Envoyée le</dt><dd>{{.EnvoyeeLe}}</dd></div>
+      <div><dt>Dernier contact</dt><dd>{{.DernierContact}}</dd></div>
+      <div><dt>Relance prévue</dt><dd>{{.RelanceLe}}</dd></div>
+    </dl>
+    {{if .Notes}}<h3>Notes</h3><p class="notes">{{.Notes}}</p>{{end}}
+  </section>
+
+  <section class="bloc" aria-labelledby="t-historique">
+    <h2 id="t-historique">Historique</h2>
+    <ol class="historique">{{range .Historique}}
+      <li><span>{{.Libelle}}</span><time datetime="{{.Iso}}">{{.Le}}</time></li>{{end}}
+    </ol>
+  </section>
+
+  <div class="actions-fiche">
+    <a class="bouton second-plan" href="/candidatures/{{.ID}}/modifier">Modifier</a>
+    <a class="lien-bouton" href="/candidatures/{{.ID}}/supprimer">Supprimer</a>
+  </div>
+</main>
+{{with .Feuille}}{{template "feuille" .}}{{end}}
+{{end}}

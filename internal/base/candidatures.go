@@ -1,6 +1,6 @@
 // Lire et écrire les candidatures et leur historique. Toute écriture passe par les règles de
 // internal/candidature (Valider, Passer) avant de toucher la base.
-// Utilisé par : cmd/candidatures, et plus tard le serveur web (V0.1).
+// Utilisé par : cmd/candidatures et internal/web (les écrans).
 package base
 
 import (
@@ -15,16 +15,14 @@ import (
 // ErrIntrouvable : aucune candidature avec cet identifiant.
 var ErrIntrouvable = errors.New("candidature introuvable")
 
-// Passage : une ligne de l'historique. De est vide pour la création.
-type Passage struct {
-	De   c.Statut
-	Vers c.Statut
-	Le   c.Jour
-}
+// Passage : une ligne de l'historique. Le type vit dans internal/candidature depuis la V0.1 (Annuler en a
+// besoin) ; ce nom reste pour ne pas changer le code qui l'utilise.
+type Passage = c.Passage
 
 // requeteur : ce qui sait faire une requête, la base entière ou une transaction en cours.
 type requeteur interface {
 	QueryRow(query string, args ...any) *sql.Row
+	Query(query string, args ...any) (*sql.Rows, error)
 }
 
 const colonnes = `id, entreprise, poste, type, lien, lieu, source, notes, statut, envoyee_le, dernier_contact_le`
@@ -33,6 +31,8 @@ const colonnes = `id, entreprise, poste, type, lien, lieu, source, notes, statut
 func (b *Base) horodatage() string { return b.Maintenant().UTC().Format(time.RFC3339Nano) }
 
 // Creer enregistre une nouvelle candidature et la première ligne de son historique. Rend son identifiant.
+// La ligne de création est datée du jour de l'envoi pour une candidature créée « déjà envoyée », sinon du
+// jour de la saisie : c'est sur elle que s'appuie Annuler pour retrouver le premier contact.
 func (b *Base) Creer(cand c.Candidature) (int64, error) {
 	if err := cand.Valider(); err != nil {
 		return 0, err
@@ -54,8 +54,12 @@ func (b *Base) Creer(cand c.Candidature) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	le := c.JourDe(b.Maintenant())
+	if !cand.EnvoyeeLe.IsZero() {
+		le = cand.EnvoyeeLe
+	}
 	if _, err := tx.Exec(`INSERT INTO historique (candidature_id, de, vers, le, cree_le) VALUES (?, NULL, ?, ?, ?)`,
-		id, string(cand.Statut), c.JourDe(b.Maintenant()).String(), maintenant); err != nil {
+		id, string(cand.Statut), le.String(), maintenant); err != nil {
 		return 0, err
 	}
 	return id, tx.Commit()
@@ -123,8 +127,10 @@ func (b *Base) ChangerStatut(id int64, vers c.Statut, le c.Jour) (c.Candidature,
 }
 
 // Historique rend les passages de la candidature id, dans l'ordre.
-func (b *Base) Historique(id int64) ([]Passage, error) {
-	lignes, err := b.db.Query(`SELECT de, vers, le FROM historique WHERE candidature_id = ? ORDER BY id`, id)
+func (b *Base) Historique(id int64) ([]Passage, error) { return historique(b.db, id) }
+
+func historique(q requeteur, id int64) ([]Passage, error) {
+	lignes, err := q.Query(`SELECT de, vers, le FROM historique WHERE candidature_id = ? ORDER BY id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +149,67 @@ func (b *Base) Historique(id int64) ([]Passage, error) {
 		ps = append(ps, p)
 	}
 	return ps, lignes.Err()
+}
+
+// Modifier remplace les champs écrits à la main de la candidature id (entreprise, poste, type, lien, lieu,
+// source, notes) par ceux de saisie. Le statut et les dates ne bougent pas (voir candidature.Modifiee), et
+// l'historique non plus. Lire, valider, écrire : une seule transaction. Rend la candidature mise à jour.
+func (b *Base) Modifier(id int64, saisie c.Candidature) (c.Candidature, error) {
+	tx, err := b.db.Begin()
+	if err != nil {
+		return c.Candidature{}, err
+	}
+	defer tx.Rollback()
+	avant, err := obtenir(tx, id)
+	if err != nil {
+		return c.Candidature{}, err
+	}
+	apres := avant.Modifiee(saisie)
+	if err := apres.Valider(); err != nil {
+		return c.Candidature{}, err
+	}
+	if _, err := tx.Exec(`UPDATE candidatures SET entreprise = ?, poste = ?, type = ?, lien = ?, lieu = ?, source = ?,
+		notes = ?, modifie_le = ? WHERE id = ?`, apres.Entreprise, apres.Poste, string(apres.Type), apres.Lien,
+		apres.Lieu, apres.Source, apres.Notes, b.horodatage(), id); err != nil {
+		return c.Candidature{}, err
+	}
+	return apres, tx.Commit()
+}
+
+// AnnulerDernierPassage défait le dernier changement de statut de la candidature id : la candidature reprend
+// son statut et ses dates d'avant (candidature.Annuler), et la dernière ligne de l'historique est effacée.
+// Les deux dans une seule transaction : l'historique et la candidature restent d'accord.
+// Erreurs : ErrIntrouvable, candidature.ErrRienAAnnuler (il ne reste que la création).
+func (b *Base) AnnulerDernierPassage(id int64) (c.Candidature, error) {
+	tx, err := b.db.Begin()
+	if err != nil {
+		return c.Candidature{}, err
+	}
+	defer tx.Rollback()
+	avant, err := obtenir(tx, id)
+	if err != nil {
+		return c.Candidature{}, err
+	}
+	hist, err := historique(tx, id)
+	if err != nil {
+		return c.Candidature{}, err
+	}
+	apres, err := avant.Annuler(hist)
+	if err != nil {
+		return c.Candidature{}, err
+	}
+	if err := apres.Valider(); err != nil {
+		return c.Candidature{}, err
+	}
+	if _, err := tx.Exec(`UPDATE candidatures SET statut = ?, envoyee_le = ?, dernier_contact_le = ?, modifie_le = ?
+		WHERE id = ?`, string(apres.Statut), jourSQL(apres.EnvoyeeLe), jourSQL(apres.DernierContact), b.horodatage(), id); err != nil {
+		return c.Candidature{}, err
+	}
+	// La dernière ligne = celle qui a le plus grand id pour cette candidature (les id ne font que croître).
+	if _, err := tx.Exec(`DELETE FROM historique WHERE id = (SELECT max(id) FROM historique WHERE candidature_id = ?)`, id); err != nil {
+		return c.Candidature{}, err
+	}
+	return apres, tx.Commit()
 }
 
 // Supprimer efface la candidature id. Son historique part avec elle (ON DELETE CASCADE).

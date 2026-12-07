@@ -1,0 +1,9 @@
+{{/*
+  Les pages d'erreur (404, 403, 413, 500…). Reçoit une pageErreur (rendu.go). Jamais de détail technique.
+*/}}{{define "contenu"}}
+<main class="contenu etroit confirmer">
+  <h1 class="titre">{{.Titre}}</h1>
+  <p>{{.Message}}</p>
+  <p><a class="bouton second-plan" href="/candidatures">Retour aux candidatures</a></p>
+</main>
+{{end}}

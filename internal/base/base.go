@@ -1,6 +1,6 @@
 // Package base garde les candidatures dans un fichier SQLite. Ce fichier : ouvrir la base avec les bons
 // réglages, et appliquer les migrations (le schéma, versionné).
-// Utilisé par : cmd/candidatures, et plus tard le serveur web (V0.1).
+// Utilisé par : cmd/candidatures, et internal/web à travers cmd/candidatures.
 //
 // Le pilote est modernc.org/sqlite : SQLite traduit en Go pur. Pas de cgo, donc un binaire statique pour
 // l'image « scratch », comme serveur-http et kv-go. Raisons et sources : 01 Entrées/Recherche (vault).

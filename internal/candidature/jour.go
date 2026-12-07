@@ -51,6 +51,9 @@ func JourDe(t time.Time) Jour {
 	return Jour{a, m, j}
 }
 
+// Date rend l'année, le mois et le jour du mois : pour les écrans, qui affichent « 25/11/2026 ».
+func (d Jour) Date() (annee int, mois time.Month, jour int) { return d.a, d.m, d.j }
+
 // IsZero dit si le Jour est vide (« pas de date »).
 func (d Jour) IsZero() bool { return d.a == 0 }
 

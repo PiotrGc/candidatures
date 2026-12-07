@@ -1,0 +1,65 @@
+{{/*
+  La liste des candidatures (planche, maquettes 2 et 3). Reçoit une pageListe (pages.go).
+  Sur PC : la barre en verre flotte en haut (nom, types, recherche, Ajouter) au-dessus du tableau.
+  Sur téléphone (app.css, sous 760 px) : le titre et la recherche en haut, les types dans une barre en
+  verre en bas, le bouton rond « Ajouter » à côté, et chaque ligne du tableau devient une ligne de liste.
+*/}}{{define "contenu"}}
+<header class="barre verre">
+  <h1 class="nom"><a href="/candidatures">Candidatures</a></h1>
+  <nav class="types segments verre" aria-label="Type de contrat">{{range .Types}}
+    <a href="{{.URL}}"{{if .Actif}} aria-current="page"{{end}}>{{.Libelle}}</a>{{end}}
+  </nav>
+  <form class="recherche" method="get" action="/candidatures" role="search">
+    {{if .Type}}<input type="hidden" name="type" value="{{.Type}}">{{end}}
+    {{if .Statut}}<input type="hidden" name="statut" value="{{.Statut}}">{{end}}
+    <input type="search" name="q" value="{{.Cherche}}" maxlength="200" placeholder="Entreprise ou poste" aria-label="Chercher une entreprise ou un poste">
+  </form>
+  <a class="bouton plein ajouter" href="/candidatures/nouvelle" aria-label="Ajouter une candidature">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Ajouter</span>
+  </a>
+</header>
+
+<main class="contenu">
+  <div class="resume">
+    <p><span>Cette semaine</span><strong>{{.Semaine}} sur {{.Objectif}}</strong></p>
+    <p><span>À relancer</span><strong>{{.ARelancer}}</strong></p>
+  </div>
+
+  <nav class="puces" aria-label="Statut">{{range .Statuts}}
+    <a href="{{.URL}}"{{if .Actif}} aria-current="page"{{end}}>{{.Libelle}}</a>{{end}}
+  </nav>
+
+  {{if .Lignes}}
+  <table class="tableau">
+    <thead><tr>
+      <th scope="col">Entreprise</th><th scope="col">Poste</th><th scope="col">Type</th>
+      <th scope="col">Envoyée le</th><th scope="col">Relance</th><th scope="col">Statut</th><th scope="col"><span class="cache">Offre</span></th>
+    </tr></thead>
+    <tbody>{{range .Lignes}}
+      <tr>
+        <td class="entreprise"><a href="/candidatures/{{.ID}}">{{.Entreprise}}</a></td>
+        <td class="poste">{{.Poste}}<span class="tel"> · {{.Type}}{{if .ARelancer}} · à relancer{{end}}</span></td>
+        <td class="pc">{{.Type}}</td>
+        <td class="pc">{{.EnvoyeeLe}}</td>
+        <td class="pc{{if .ARelancer}} a-relancer{{end}}">{{.Relance}}{{if .ARelancer}} <span class="cache">(à relancer)</span>{{end}}</td>
+        <td class="etat"><span class="statut {{.Statut}}">{{.StatutLibelle}}</span></td>
+        <td class="pc offre">{{if .Lien}}<a href="{{.Lien}}" target="_blank" rel="noopener noreferrer">offre<span class="cache"> de {{.Entreprise}} (nouvel onglet)</span></a>{{end}}</td>
+      </tr>{{end}}
+    </tbody>
+  </table>
+  {{else if .Total}}
+  <div class="vide">
+    <p>Rien ne correspond à ces filtres.</p>
+    <a class="bouton second-plan" href="/candidatures">Tout afficher</a>
+  </div>
+  {{else}}
+  <div class="vide">
+    <p><strong>Aucune candidature pour l'instant.</strong></p>
+    <p>Ajoute la première. Objectif : {{.Objectif}} envoyées par semaine, du lundi au dimanche.</p>
+  </div>
+  {{end}}
+
+  <form class="deconnexion" method="post" action="/deconnexion"><button class="lien-bouton">Se déconnecter</button></form>
+</main>
+{{with .Feuille}}{{template "feuille" .}}{{end}}
+{{end}}
