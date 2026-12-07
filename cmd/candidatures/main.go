@@ -5,7 +5,7 @@
 //
 // Lancer en local :
 //
-//	candidatures -db candidatures.db -mot-de-passe /chemin/du/secret -adresse 127.0.0.1:8080
+//	candidatures -db candidatures.db -mot-de-passe /chemin/du/secret -adresse 127.0.0.1:8080 -fichiers fichiers
 package main
 
 import (
@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -46,6 +47,7 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	chemin := options.String("db", "candidatures.db", "fichier de la base SQLite (créé s'il n'existe pas)")
 	fichierMdp := options.String("mot-de-passe", "", "fichier qui contient le mot de passe (un secret Docker), obligatoire")
 	adresse := options.String("adresse", "127.0.0.1:8080", "adresse et port où écouter")
+	dossier := options.String("fichiers", "", "dossier des pièces jointes (par défaut : « fichiers » à côté de la base)")
 	if err := options.Parse(args); err != nil {
 		return err
 	}
@@ -62,7 +64,10 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 		return fmt.Errorf("base %s : %w", *chemin, err)
 	}
 	defer b.Fermer()
-	site, err := web.Nouveau(web.Config{Base: b, MotDePasse: mdp})
+	if *dossier == "" {
+		*dossier = filepath.Join(filepath.Dir(*chemin), "fichiers")
+	}
+	site, err := web.Nouveau(web.Config{Base: b, MotDePasse: mdp, DossierPieces: *dossier})
 	if err != nil {
 		return err
 	}

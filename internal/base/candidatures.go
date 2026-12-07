@@ -213,18 +213,34 @@ func (b *Base) AnnulerDernierPassage(id int64) (c.Candidature, error) {
 	return apres, tx.Commit()
 }
 
-// Supprimer efface la candidature id. Son historique part avec elle (ON DELETE CASCADE).
-func (b *Base) Supprimer(id int64) error {
-	res, err := b.db.Exec(`DELETE FROM candidatures WHERE id = ?`, id)
+// Supprimer efface la candidature id. Son historique et ses pièces partent avec elle (ON DELETE CASCADE).
+// Rend les noms rangés des fichiers de ses pièces : SQLite ne touche pas au disque, c'est à l'appelant de les
+// effacer (internal/pieces). Les lire et supprimer dans une seule transaction : aucune pièce ajoutée entre les
+// deux ne peut être oubliée.
+func (b *Base) Supprimer(id int64) ([]string, error) {
+	tx, err := b.db.Begin()
 	if err != nil {
-		return err
+		return nil, err
+	}
+	defer tx.Rollback()
+	ps, err := piecesDe(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	res, err := tx.Exec(`DELETE FROM candidatures WHERE id = ?`, id)
+	if err != nil {
+		return nil, err
 	}
 	if n, err := res.RowsAffected(); err != nil {
-		return err
+		return nil, err
 	} else if n == 0 {
-		return fmt.Errorf("%w (n°%d)", ErrIntrouvable, id)
+		return nil, fmt.Errorf("%w (n°%d)", ErrIntrouvable, id)
 	}
-	return nil
+	var fichiers []string
+	for _, p := range ps {
+		fichiers = append(fichiers, p.Fichier)
+	}
+	return fichiers, tx.Commit()
 }
 
 // scanneur : une ligne de résultat, seule (*sql.Row) ou dans une liste (*sql.Rows).

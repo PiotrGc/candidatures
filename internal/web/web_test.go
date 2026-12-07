@@ -31,6 +31,7 @@ type essai struct {
 	srv     *httptest.Server
 	client  *http.Client
 	base    *base.Base
+	dossier string // le dossier des pièces jointes de ce test
 	mdp     string
 	mu      sync.Mutex
 	instant time.Time
@@ -42,14 +43,16 @@ func (e *essai) avancer(d time.Duration) { e.mu.Lock(); e.instant = e.instant.Ad
 func nouvelEssai(t *testing.T) *essai {
 	t.Helper()
 	// Un mot de passe tiré au hasard à chaque test : aucun secret, même factice, n'est écrit dans le dépôt.
-	e := &essai{t: t, mdp: rand.Text(), instant: time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)}
-	b, err := base.Ouvrir(filepath.Join(t.TempDir(), "test.db"))
+	racine := t.TempDir()
+	e := &essai{t: t, mdp: rand.Text(), instant: time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC),
+		dossier: filepath.Join(racine, "fichiers")}
+	b, err := base.Ouvrir(filepath.Join(racine, "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.Maintenant = e.maintenant
 	e.base = b
-	site, err := Nouveau(Config{Base: b, MotDePasse: e.mdp, Maintenant: e.maintenant})
+	site, err := Nouveau(Config{Base: b, MotDePasse: e.mdp, Maintenant: e.maintenant, DossierPieces: e.dossier})
 	if err != nil {
 		t.Fatal(err)
 	}

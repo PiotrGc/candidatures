@@ -1,8 +1,9 @@
 // Le seul JavaScript de l'app. Servi sous /statique/app.js (la CSP interdit tout script écrit dans la page).
-// Tout marche sans lui : il ajoute deux confort.
+// Tout marche sans lui : il ajoute trois conforts.
 //   1. La fenêtre d'ajout ou de modification devient modale : le reste de la page est inerte, le focus
 //      reste dedans, Échap la ferme.
 //   2. Un formulaire ne part qu'une fois, même après un double clic (pas de candidature en double).
+//   3. Un fichier trop gros est refusé avant l'envoi (le serveur le refuserait aussi, mais après 10 Mo).
 'use strict';
 
 // 1. Le serveur rend la fenêtre avec l'attribut « open » (visible même sans JavaScript, mais pas modale).
@@ -37,5 +38,17 @@ for (const formulaire of document.querySelectorAll('form[method="post"]')) {
       return;
     }
     formulaire.dataset.envoye = 'oui';
+  });
+}
+
+// 3. Le serveur coupe un envoi de plus de 10 Mo dès qu'il le voit ; le navigateur affiche alors une erreur
+// réseau, pas un message. On prévient donc dès le choix du fichier : setCustomValidity bloque l'envoi du
+// formulaire avec ce message, à la manière d'un champ obligatoire vide.
+for (const champ of document.querySelectorAll('input[type="file"][data-taille-max]')) {
+  champ.addEventListener('change', () => {
+    const max = Number(champ.dataset.tailleMax);
+    const trop = champ.files.length > 0 && champ.files[0].size > max;
+    champ.setCustomValidity(trop ? 'Ce fichier dépasse 10 Mo. Réduis-le, puis réessaie.' : '');
+    if (trop) champ.reportValidity();
   });
 }

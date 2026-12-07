@@ -1,0 +1,13 @@
+{{/*
+  La confirmation avant d'effacer (une candidature, une pièce jointe) : ça ne se défait pas, donc un second
+  clic sur une page à part. Reçoit une pageConfirmer (pages.go).
+*/}}{{define "contenu"}}
+<main class="contenu etroit confirmer">
+  <h1 class="titre">{{.Question}}</h1>
+  <p>{{.Explication}}</p>
+  <form method="post" action="{{.Action}}" class="actions">
+    <button type="submit" class="bouton plein">{{.Bouton}}</button>
+    <a class="bouton second-plan" href="{{.Retour}}">Garder</a>
+  </form>
+</main>
+{{end}}

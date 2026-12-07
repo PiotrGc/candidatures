@@ -44,6 +44,36 @@
     {{if .Notes}}<h3>Notes</h3><p class="notes">{{.Notes}}</p>{{end}}
   </section>
 
+  <section class="bloc" id="pieces" aria-labelledby="t-pieces">
+    <h2 id="t-pieces">Pièces jointes</h2>
+    {{if .ErreurPiece}}<p class="erreur" role="alert">{{.ErreurPiece}}</p>{{end}}
+    {{if .Pieces}}
+    <ul class="pieces">{{range .Pieces}}
+      <li>
+        <span class="sorte">{{.Sorte}}</span>
+        <a class="nom-piece" href="{{.URL}}">{{.Nom}}<span class="cache"> (télécharger)</span></a>
+        <span class="taille">{{.Taille}}</span>
+        <a class="lien-bouton" href="{{.URL}}/retirer">Retirer<span class="cache"> {{.Nom}}</span></a>
+      </li>{{end}}
+    </ul>
+    {{else}}
+    <p class="second">Aucune pièce jointe. Garde ici le CV et la lettre envoyés, et le texte de l'offre : elle disparaît souvent du site.</p>
+    {{end}}
+    <form class="joindre" method="post" action="/candidatures/{{.ID}}/pieces" enctype="multipart/form-data">
+      <fieldset class="champ"><legend>Sorte</legend>
+        <div class="segments">{{range .Sortes}}
+          <label><input type="radio" name="sorte" value="{{.Valeur}}"{{if .Coche}} checked{{end}}><span>{{.Libelle}}</span></label>{{end}}
+        </div>
+      </fieldset>
+      <label class="depot">
+        <span class="depot-titre">Choisir un fichier</span>
+        <input type="file" name="fichier" accept=".pdf,.docx,.odt,.txt,.md" required data-taille-max="10485760">
+        <span class="second">PDF, DOCX, ODT, TXT ou MD, 10 Mo au plus</span>
+      </label>
+      <button type="submit" class="bouton second-plan">Joindre</button>
+    </form>
+  </section>
+
   <section class="bloc" aria-labelledby="t-historique">
     <h2 id="t-historique">Historique</h2>
     <ol class="historique">{{range .Historique}}

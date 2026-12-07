@@ -222,7 +222,7 @@ func TestSupprimerEnCascade(t *testing.T) {
 	b, _ := nouvelle(t)
 	id, _ := b.Creer(brouillon("Atelier Nord"))
 	b.ChangerStatut(id, c.Envoyee, jour(t, "2026-11-25"))
-	if err := b.Supprimer(id); err != nil {
+	if _, err := b.Supprimer(id); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -230,7 +230,7 @@ func TestSupprimerEnCascade(t *testing.T) {
 	if n != 0 {
 		t.Errorf("%d passages restés après la suppression", n)
 	}
-	if err := b.Supprimer(id); !errors.Is(err, ErrIntrouvable) {
+	if _, err := b.Supprimer(id); !errors.Is(err, ErrIntrouvable) {
 		t.Errorf("seconde suppression : %v, attendu ErrIntrouvable", err)
 	}
 }

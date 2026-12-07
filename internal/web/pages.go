@@ -198,6 +198,9 @@ type pageFiche struct {
 	Historique                               []lignePassage
 	Annulable                                string // le libellé du dernier passage, s'il peut être annulé
 	Feuille                                  *feuille
+	Pieces                                   []lignePiece // les pièces jointes, rangées par sorte (pieces.go)
+	Sortes                                   []choix      // les boutons de sorte du formulaire d'envoi
+	ErreurPiece                              string       // le refus d'un envoi (mauvais type, trop gros…)
 }
 
 // libellesPassages : le texte du bouton qui mène à chaque statut.
@@ -244,10 +247,24 @@ func (a *App) fiche(w http.ResponseWriter, r *http.Request) {
 
 // afficherFiche rend la fiche, avec un message d'erreur ou la fenêtre de modification si besoin.
 func (a *App) afficherFiche(w http.ResponseWriter, statutHTTP int, cand c.Candidature, erreur string, fe *feuille) {
-	hist, err := a.base.Historique(cand.ID)
+	p, err := a.pageDeFiche(cand, erreur, fe)
 	if err != nil {
 		a.erreurInterne(w, err)
 		return
+	}
+	a.rendre(w, statutHTTP, "fiche", p)
+}
+
+// pageDeFiche prépare les données de la fiche : la candidature, ses passages possibles, son historique et ses
+// pièces jointes. Séparée du rendu pour que l'envoi d'une pièce puisse y ajouter son propre message.
+func (a *App) pageDeFiche(cand c.Candidature, erreur string, fe *feuille) (pageFiche, error) {
+	hist, err := a.base.Historique(cand.ID)
+	if err != nil {
+		return pageFiche{}, err
+	}
+	ps, err := a.base.Pieces(cand.ID)
+	if err != nil {
+		return pageFiche{}, err
 	}
 	jour := a.aujourdhui()
 	p := pageFiche{Titre: cand.Entreprise, ID: cand.ID, Entreprise: cand.Entreprise, Poste: cand.Poste,
@@ -273,7 +290,8 @@ func (a *App) afficherFiche(w http.ResponseWriter, statutHTTP int, cand c.Candid
 	if len(hist) > 1 {
 		p.Annulable = hist[len(hist)-1].Vers.Libelle()
 	}
-	a.rendre(w, statutHTTP, "fiche", p)
+	p.Pieces, p.Sortes = lignesPieces(cand.ID, ps)
+	return p, nil
 }
 
 // lienCourt : le nom du site de l'offre (« exemple.fr »), plus lisible que l'adresse entière.
@@ -400,26 +418,32 @@ func (a *App) modifier(w http.ResponseWriter, r *http.Request) {
 // elle demande toujours un second clic, sur une page à part.
 func (a *App) pageSupprimer(w http.ResponseWriter, r *http.Request) {
 	if cand, ok := a.charger(w, r); ok {
-		a.rendre(w, http.StatusOK, "supprimer", struct {
-			Titre      string
-			ID         int64
-			Entreprise string
-		}{"Supprimer " + cand.Entreprise, cand.ID, cand.Entreprise})
+		adresse := fmt.Sprintf("/candidatures/%d", cand.ID)
+		a.rendre(w, http.StatusOK, "confirmer", pageConfirmer{Titre: "Supprimer " + cand.Entreprise,
+			Question: "Supprimer " + cand.Entreprise + " ?", Bouton: "Supprimer",
+			Explication: "La candidature, tout son historique et ses pièces jointes seront effacés. Ça ne se défait pas.",
+			Action:      adresse + "/supprimer", Retour: adresse})
 	}
 }
 
-// supprimer : POST /candidatures/{id}/supprimer. La candidature et son historique partent (ON DELETE CASCADE).
+// pageConfirmer : les données de gabarits/confirmer.html, la page qui demande un second clic avant d'effacer.
+type pageConfirmer struct{ Titre, Question, Explication, Bouton, Action, Retour string }
+
+// supprimer : POST /candidatures/{id}/supprimer. La candidature, son historique et ses pièces partent
+// (ON DELETE CASCADE), puis les fichiers des pièces sont effacés du disque.
 func (a *App) supprimer(w http.ResponseWriter, r *http.Request) {
 	id, ok := a.lireID(w, r)
 	if !ok {
 		return
 	}
-	if err := a.base.Supprimer(id); errors.Is(err, base.ErrIntrouvable) {
+	fichiers, err := a.base.Supprimer(id)
+	if errors.Is(err, base.ErrIntrouvable) {
 		a.introuvable(w, r)
 		return
 	} else if err != nil {
 		a.erreurInterne(w, err)
 		return
 	}
+	a.effacerFichiers(fichiers)
 	http.Redirect(w, r, "/candidatures", http.StatusSeeOther)
 }

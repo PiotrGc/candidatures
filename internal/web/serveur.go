@@ -11,9 +11,11 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/PiotrGc/candidatures/internal/base"
+	"github.com/PiotrGc/candidatures/internal/pieces"
 )
 
 // Config : ce dont le site a besoin pour démarrer.
@@ -21,6 +23,8 @@ type Config struct {
 	Base       *base.Base
 	MotDePasse string           // le mot de passe de Piotr, lu dans le fichier secret (LireMotDePasse)
 	Maintenant func() time.Time // l'horloge ; nil = time.Now. Les tests la remplacent pour avancer le temps.
+	// DossierPieces : le dossier des pièces jointes (V0.2), créé s'il n'existe pas. Obligatoire.
+	DossierPieces string
 }
 
 // App : l'état du site. Une seule par programme.
@@ -31,13 +35,18 @@ type App struct {
 	limiteur   *Limiteur
 	pages      map[string]*template.Template
 	statiques  map[string]fichierStatique
+	pieces     pieces.Dossier // où sont rangés les fichiers des pièces jointes
 }
 
 // tailleMaxRequete : 256 Kio au plus par requête. Le plus gros formulaire est celui d'une candidature, avec
 // 10 000 caractères de notes ; encodés pour l'envoi (%C3%A9 pour un « é »), ils tiennent dans 120 Kio.
 // Au-delà, c'est une erreur ou une attaque : la requête est coupée (413) avant d'être lue en mémoire.
-// Les pièces jointes de la V0.2 (10 Mo) auront leur propre limite, sur leur seule route.
+// Les pièces jointes (V0.2, 10 Mio) ont leur propre limite, sur leur seule route : tailleMaxEnvoi.
 const tailleMaxRequete = 256 << 10
+
+// tailleMaxEnvoi : un fichier de 10 Mio, plus 64 Kio pour l'enveloppe du formulaire (les séparateurs, la
+// sorte, le nom du fichier).
+const tailleMaxEnvoi = pieces.TailleMax + 64<<10
 
 // Nouveau prépare le site et rend le gestionnaire de toutes les requêtes. Erreur si la configuration est
 // incomplète ou si un gabarit est cassé (vérifié au démarrage, pas à la première visite).
@@ -56,9 +65,16 @@ func Nouveau(cfg Config) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.DossierPieces == "" {
+		return nil, errors.New("web : pas de dossier pour les pièces jointes")
+	}
+	dossier, err := pieces.OuvrirDossier(cfg.DossierPieces)
+	if err != nil {
+		return nil, err
+	}
 	a := &App{
 		base: cfg.Base, empreinte: empreinteMotDePasse(cfg.MotDePasse), maintenant: cfg.Maintenant,
-		limiteur: &Limiteur{}, pages: pages, statiques: statiques,
+		limiteur: &Limiteur{}, pages: pages, statiques: statiques, pieces: dossier,
 	}
 	if a.maintenant == nil {
 		a.maintenant = time.Now
@@ -94,6 +110,10 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /candidatures/{id}/annuler", a.prive(a.annuler))
 	mux.Handle("GET /candidatures/{id}/supprimer", a.prive(a.pageSupprimer))
 	mux.Handle("POST /candidatures/{id}/supprimer", a.prive(a.supprimer))
+	mux.Handle("POST /candidatures/{id}/pieces", a.prive(a.joindre))
+	mux.Handle("GET /candidatures/{id}/pieces/{piece}", a.prive(a.telecharger))
+	mux.Handle("GET /candidatures/{id}/pieces/{piece}/retirer", a.prive(a.pageRetirer))
+	mux.Handle("POST /candidatures/{id}/pieces/{piece}/retirer", a.prive(a.retirer))
 
 	// CrossOriginProtection (Go 1.25) : la protection contre le CSRF, quand un autre site fait envoyer un
 	// formulaire à l'app par le navigateur de Piotr, avec ses cookies. Elle refuse (403) toute requête qui
@@ -134,9 +154,15 @@ func entetesDeSecurite(suivant http.Handler) http.Handler {
 
 // limiterTaille coupe le corps de chaque requête à tailleMaxRequete. http.MaxBytesReader ne lit rien
 // d'avance : c'est la lecture du formulaire (ParseForm) qui échoue au-delà, avec une *http.MaxBytesError.
+// Seul l'envoi d'une pièce (POST …/pieces) a droit à tailleMaxEnvoi. Une autre adresse finissant par /pieces
+// ne mène à rien (404, ou la connexion sans session) : son corps n'est jamais lu.
 func limiterTaille(suivant http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, tailleMaxRequete)
+		limite := int64(tailleMaxRequete)
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/pieces") {
+			limite = tailleMaxEnvoi
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limite)
 		suivant.ServeHTTP(w, r)
 	})
 }
