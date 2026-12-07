@@ -5,3 +5,5 @@
 *.db
 *.db-wal
 *.db-shm
+# Les pièces jointes d'un essai local (V0.2) : jamais dans le dépôt.
+fichiers/

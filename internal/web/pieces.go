@@ -11,6 +11,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
@@ -72,8 +73,9 @@ func (a *App) joindre(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// ResponseController (Go 1.20) : régler les délais de CETTE connexion. Sans effet si déjà dépassé.
-	http.NewResponseController(w).SetReadDeadline(time.Now().Add(delaiEnvoi))
+	// ResponseController (Go 1.20) : régler les délais de CETTE connexion. Les deux : le délai d'écriture du
+	// serveur (30 s) court depuis la fin des en-têtes, il couperait la réponse d'un envoi long (relecture Go).
+	allongerDelais(w, delaiEnvoi)
 
 	sorte, nom, contenu, err := lireEnvoi(r)
 	var tropGros *http.MaxBytesError
@@ -88,7 +90,10 @@ func (a *App) joindre(w http.ResponseWriter, r *http.Request) {
 
 	s, errSorte := pieces.LireSorte(sorte)
 	typ, err := pieces.Verifier(nom, contenu)
-	if errSorte != nil {
+	switch {
+	case nom == "": // aucun fichier choisi : le navigateur envoie la partie avec un nom vide
+		err = errors.New("choisis un fichier à joindre")
+	case errSorte != nil:
 		err = errors.New("choisis la sorte de pièce : CV, lettre, offre ou autre")
 	}
 	if err != nil {
@@ -185,12 +190,16 @@ func (a *App) telecharger(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, err := a.pieces.Ouvrir(p.Fichier)
-	if err != nil {
-		log.Printf("pièce n°%d : fichier illisible : %v", p.ID, err)
+	if errors.Is(err, os.ErrNotExist) {
+		log.Printf("pièce n°%d : fichier absent du disque", p.ID)
 		a.erreur(w, http.StatusNotFound, "Fichier introuvable", "Ce fichier n'est plus sur le disque. Retire la pièce et joins-la de nouveau.")
+		return
+	} else if err != nil { // droits, trop de fichiers ouverts… : une panne, pas un fichier absent
+		a.erreurInterne(w, fmt.Errorf("pièce n°%d : %w", p.ID, err))
 		return
 	}
 	defer f.Close()
+	allongerDelais(w, delaiEnvoi) // 10 Mo vers un téléphone en 4G peuvent dépasser les 30 s du serveur
 	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": p.Nom})
 	if disposition == "" { // FormatMediaType refuse ce qu'il ne sait pas encoder : un nom neutre à la place
 		disposition = `attachment; filename="piece.` + string(p.Type) + `"`
@@ -229,6 +238,19 @@ func (a *App) retirer(w http.ResponseWriter, r *http.Request) {
 	}
 	a.effacerFichiers([]string{fichier})
 	http.Redirect(w, r, fmt.Sprintf("/candidatures/%d#pieces", p.CandidatureID), http.StatusSeeOther)
+}
+
+// allongerDelais donne à cette connexion d délai de lecture et d + 30 s d'écriture (le temps de répondre
+// après la lecture). Une erreur (connexion qui ne sait pas, comme celle d'un test) est notée, sans plus : le
+// serveur garde alors ses délais ordinaires.
+func allongerDelais(w http.ResponseWriter, d time.Duration) {
+	rc := http.NewResponseController(w)
+	if err := rc.SetReadDeadline(time.Now().Add(d)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		log.Printf("délai de lecture : %v", err)
+	}
+	if err := rc.SetWriteDeadline(time.Now().Add(d + 30*time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		log.Printf("délai d'écriture : %v", err)
+	}
 }
 
 // effacerFichiers efface des fichiers rangés, une fois leurs lignes parties de la base. Un échec est noté

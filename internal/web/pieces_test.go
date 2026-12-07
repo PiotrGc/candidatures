@@ -103,6 +103,7 @@ func TestPiecesRefusees(t *testing.T) {
 		{"un .exe renommé en .pdf", "cv.pdf", []byte("MZ\x90\x00\x03\x00\x00\x00programme"), "ne correspond pas"},
 		{"10 Mio et 1 octet", "gros.pdf", append(append([]byte{}, unPDF...), make([]byte, pieces.TailleMax)...), "dépasse 10 Mo"},
 		{"un fichier vide", "vide.pdf", nil, "est vide"},
+		{"aucun fichier choisi", "", nil, "Choisis un fichier"}, // le navigateur envoie alors un nom vide
 	} {
 		r, err := e.joindre(id, "cv", cas.nom, cas.contenu)
 		if err != nil {

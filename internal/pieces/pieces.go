@@ -90,7 +90,7 @@ func LireType(s string) (Type, error) {
 // Les refus de Verifier.
 var (
 	ErrExtension = errors.New("seuls les fichiers PDF, DOCX, ODT, TXT et MD sont acceptés")
-	ErrContenu   = errors.New("le contenu du fichier ne correspond pas à son extension")
+	ErrContenu   = errors.New("le contenu du fichier ne correspond pas à son extension : réenregistre-le au bon format depuis ton éditeur")
 	ErrVide      = errors.New("le fichier est vide")
 	ErrTropGros  = fmt.Errorf("le fichier dépasse %d Mo", TailleMax>>20)
 )

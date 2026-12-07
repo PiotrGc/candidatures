@@ -13,7 +13,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 ## État
 - [x] **V0.0** : les règles (statuts et passages permis, relance à J+10, semaine du lundi au dimanche à l'heure de Paris) et la base SQLite (WAL, migrations, historique des statuts), sans écran
 - [x] **V0.1** : la connexion (mot de passe, session de 30 jours, blocage après 5 essais) et les écrans : liste filtrée, fiche, ajouter, modifier, changer de statut, annuler le dernier changement, supprimer
-- [ ] **V0.2** : pièces jointes
+- [x] **V0.2** : les pièces jointes (CV, lettre, offre, autre) : PDF, DOCX, ODT, TXT, MD, 10 Mo au plus, vérifiées sur leur contenu, téléchargées en pièce jointe
 - [ ] **V0.3** : relances et bilan du samedi
 - [ ] **V0.4** : thèmes et transparence réduite
 - [ ] **V0.5** : image Docker et CI
@@ -29,7 +29,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD":/src -w /src -e GOCACHE=/tmp/c 
   go run ./cmd/candidatures -db candidatures.db -mot-de-passe mdp.secret -adresse 0.0.0.0:8080
 ```
 
-Puis http://localhost:8080 dans Chrome ou Firefox. Le cookie de session est `Secure` et préfixé `__Host-` : hors HTTPS, seuls les navigateurs qui traitent `localhost` comme sûr l'acceptent (Safari, non). `mdp.secret` et la base ne vont jamais dans le dépôt.
+Les pièces jointes vont dans un dossier `fichiers` à côté de la base (option `-fichiers` pour en choisir un autre). Puis http://localhost:8080 dans Chrome ou Firefox. Le cookie de session est `Secure` et préfixé `__Host-` : hors HTTPS, seuls les navigateurs qui traitent `localhost` comme sûr l'acceptent (Safari, non). `mdp.secret`, la base et le dossier `fichiers` ne vont jamais dans le dépôt.
 
 ## Lancer les tests
 Sous Linux, avec Docker, sans rien installer d'autre :
@@ -52,7 +52,8 @@ Les contrastes de la planche et du CSS de l'app (WCAG AA, thèmes clair et sombr
 |---|---|
 | `cmd/candidatures` | le programme : options, base, mot de passe, serveur, arrêt propre sur SIGTERM |
 | `internal/candidature` | les règles, sans base ni HTTP : `Jour` (une date sans heure, lue à Paris), statuts, relance, semaine |
-| `internal/base` | SQLite : réglages, migrations numérotées, candidatures et historique, sessions |
+| `internal/base` | SQLite : réglages, migrations numérotées, candidatures et historique, sessions, pièces jointes |
+| `internal/pieces` | les pièces jointes : types acceptés (extension et premiers octets), nom affiché, rangement sur le disque |
 | `internal/web` | le site : routes, connexion, écrans (`gabarits/`), CSS et JS (`statique/`), tout embarqué dans le binaire |
 | `design/planche.html` | la planche de design validée (trois maquettes, sombre et clair) |
 | `scripts/` | contrastes et mutations |
@@ -73,3 +74,9 @@ Les contrastes de la planche et du CSS de l'app (WCAG AA, thèmes clair et sombr
   - des délais et une limite de 256 Kio sur chaque requête.
 - **Le blocage après 5 essais est global** (un seul utilisateur, et derrière Caddy toutes les requêtes viennent de la même adresse) : quelqu'un qui joint la page de connexion peut donc bloquer la connexion pendant 15 minutes. L'app n'est joignable que par Tailscale ; une limite par adresse réelle est possible une fois derrière Caddy (V0.6).
 - **Le statut ne se modifie pas à la main** : il change par des passages permis, chacun écrit dans l'historique. Une erreur se corrige en annulant le dernier passage, et les dates sont alors recalculées depuis l'historique.
+- **Les pièces jointes** (V0.2), d'après la fiche OWASP sur l'envoi de fichiers :
+  - une liste blanche d'extensions, et les premiers octets vérifiés en plus : un `.exe` renommé en `.pdf` est refusé ;
+  - le type envoyé par le navigateur est ignoré ; celui du téléchargement est fixé par l'app ;
+  - chaque fichier est rangé sous un nom aléatoire (le nom d'origine n'est qu'une étiquette), dans un dossier en 0700 ;
+  - le téléchargement part toujours en pièce jointe, jamais affiché comme une page de l'app ;
+  - l'envoi est lu en flux, sans fichier temporaire (l'image `scratch` n'en a pas).
