@@ -37,7 +37,8 @@ func (b *Base) Creer(cand c.Candidature) (int64, error) {
 	if err := cand.Valider(); err != nil {
 		return 0, err
 	}
-	maintenant := b.horodatage()
+	instant := b.Maintenant() // lu une seule fois : l'horodatage et le jour ne peuvent pas tomber de part et d'autre de minuit
+	maintenant := instant.UTC().Format(time.RFC3339Nano)
 	tx, err := b.db.Begin()
 	if err != nil {
 		return 0, err
@@ -54,7 +55,7 @@ func (b *Base) Creer(cand c.Candidature) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	le := c.JourDe(b.Maintenant())
+	le := c.JourDe(instant)
 	if !cand.EnvoyeeLe.IsZero() {
 		le = cand.EnvoyeeLe
 	}

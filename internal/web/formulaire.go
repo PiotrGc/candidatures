@@ -120,6 +120,9 @@ func nouvelleFeuille(titre, action, retour string, f formulaire, creation bool) 
 // phrase met une majuscule au début d'un message d'erreur des règles (« l'entreprise est obligatoire »).
 func phrase(err error) string {
 	s := err.Error()
+	if s == "" {
+		return "Erreur inconnue"
+	}
 	r, n := utf8.DecodeRuneInString(s)
 	return string(unicode.ToUpper(r)) + s[n:]
 }

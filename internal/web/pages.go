@@ -41,7 +41,7 @@ type ligne struct {
 
 // pageListe : les données de gabarits/liste.html.
 type pageListe struct {
-	Titre                 string
+	Titre                 string // vide : l'onglet dit seulement « Candidatures »
 	Types, Statuts        []filtre
 	Type, Statut, Cherche string // les filtres en cours, pour les garder dans la recherche
 	Lignes                []ligne
@@ -118,7 +118,7 @@ func (a *App) afficherListe(w http.ResponseWriter, r *http.Request, statutHTTP i
 	}
 	typ, statut, cherche := lireFiltres(r.URL.Query())
 	jour := a.aujourdhui()
-	p := pageListe{Titre: "Candidatures", Type: string(typ), Statut: string(statut), Cherche: cherche,
+	p := pageListe{Type: string(typ), Statut: string(statut), Cherche: cherche,
 		Total: len(toutes), Objectif: c.ObjectifSemaine, Semaine: c.EnvoyeesDansLaSemaine(toutes, jour), Feuille: fe}
 
 	p.Types = append(p.Types, filtre{"Toutes", adresseListe("", statut, cherche), typ == ""})
@@ -312,6 +312,10 @@ func (a *App) changerStatut(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		_, err = a.base.ChangerStatut(cand.ID, vers, le)
+		if errors.Is(err, base.ErrIntrouvable) { // supprimée entre-temps (dans un autre onglet)
+			a.introuvable(w, r)
+			return
+		}
 		if err != nil && !errors.Is(err, c.ErrPassageInterdit) {
 			a.erreurInterne(w, err)
 			return
@@ -330,7 +334,12 @@ func (a *App) annuler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := a.base.AnnulerDernierPassage(cand.ID); errors.Is(err, c.ErrRienAAnnuler) {
+	_, err := a.base.AnnulerDernierPassage(cand.ID)
+	if errors.Is(err, base.ErrIntrouvable) { // supprimée entre-temps
+		a.introuvable(w, r)
+		return
+	}
+	if errors.Is(err, c.ErrRienAAnnuler) {
 		a.afficherFiche(w, http.StatusUnprocessableEntity, cand, "Il n'y a aucun changement de statut à annuler.", nil)
 		return
 	} else if err != nil {
@@ -375,7 +384,10 @@ func (a *App) modifier(w http.ResponseWriter, r *http.Request) {
 		a.afficherFiche(w, http.StatusUnprocessableEntity, cand, "", fe)
 		return
 	}
-	if _, err := a.base.Modifier(cand.ID, saisie); err != nil {
+	if _, err := a.base.Modifier(cand.ID, saisie); errors.Is(err, base.ErrIntrouvable) { // supprimée entre-temps
+		a.introuvable(w, r)
+		return
+	} else if err != nil {
 		a.erreurInterne(w, err)
 		return
 	}

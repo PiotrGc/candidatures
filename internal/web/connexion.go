@@ -55,12 +55,18 @@ func LireMotDePasse(chemin string) (string, error) {
 		return "", fmt.Errorf("fichier du mot de passe : plus de %d octets, ce n'est pas un mot de passe", tailleMaxMdp)
 	}
 	mdp := strings.TrimRight(string(contenu), "\r\n")
-	return mdp, verifierMotDePasse(mdp)
+	if err := verifierMotDePasse(mdp); err != nil {
+		return "", err // jamais le texte lu avec une erreur : il pourrait finir dans un message
+	}
+	return mdp, nil
 }
 
 // verifierMotDePasse refuse un mot de passe trop court ou qui n'est pas du texte UTF-8.
 func verifierMotDePasse(mdp string) error {
-	if !utf8.ValidString(mdp) || utf8.RuneCountInString(mdp) < longueurMin {
+	if !utf8.ValidString(mdp) {
+		return errors.New("le mot de passe n'est pas du texte UTF-8")
+	}
+	if utf8.RuneCountInString(mdp) < longueurMin {
 		return fmt.Errorf("mot de passe trop court : %d caractères au moins", longueurMin)
 	}
 	return nil
@@ -102,8 +108,8 @@ func (l *Limiteur) Essayer(maintenant time.Time, correct func() bool) Verdict {
 	}
 	l.echecs++
 	if l.echecs >= maxEssais {
-		l.echecs = 0
-		l.bloqueJusqua = maintenant.Add(dureeBlocage)
+		// Blocage : le compteur repart de zéro pour l'après-blocage.
+		l.echecs, l.bloqueJusqua = 0, maintenant.Add(dureeBlocage)
 		return Verdict{Bloque: dureeBlocage}
 	}
 	return Verdict{Restants: maxEssais - l.echecs}
@@ -162,7 +168,7 @@ func (a *App) ouvrirSession(w http.ResponseWriter, maintenant time.Time) error {
 	// rand.Text (crypto/rand, Go 1.24) : 26 caractères en base 32, soit 128 bits de hasard. Impossible à deviner.
 	jeton := rand.Text()
 	if err := a.base.PurgerSessions(maintenant); err != nil {
-		return err
+		log.Printf("purge des sessions expirées : %v", err) // du ménage : la connexion continue
 	}
 	expire := maintenant.Add(dureeSession)
 	if err := a.base.CreerSession(empreinteJeton(jeton), expire); err != nil {

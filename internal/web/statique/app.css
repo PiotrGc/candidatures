@@ -146,7 +146,12 @@ h1, h2, h3 { text-wrap: balance; }
 
 /* Le tableau : opaque, jamais en verre. */
 .tableau { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--carte); border-radius: 18px; overflow: hidden; }
-.tableau th, .tableau td { text-align: left; padding: 13px 16px; border-top: 1px solid var(--filet); overflow-wrap: anywhere; }
+.tableau th, .tableau td { text-align: left; padding: 13px 16px; border-top: 1px solid var(--filet); }
+/* Seuls l'entreprise et le poste peuvent se couper n'importe où (un nom sans espace) : le reste (type, dates,
+   statut, lien) ne se coupe jamais. Sinon, un nom très long écrasait ces colonnes à 2 lettres de large
+   (« 01/1 / 0/20 / 26 »), sur toutes les lignes (break-ui, 07/12/2026). */
+.tableau td.entreprise, .tableau td.poste { overflow-wrap: anywhere; }
+.tableau td.pc, .tableau th { white-space: nowrap; }
 .tableau th { font-size: 13px; font-weight: 600; color: var(--texte-2); border-top: 0; }
 .tableau tr { position: relative; }
 .entreprise a { color: var(--texte); font-weight: 600; text-decoration: none; }
@@ -231,10 +236,12 @@ dialog.feuille::backdrop { background: var(--voile); }
 .confirmer { padding-top: max(14vh, 48px); }
 .confirmer .actions { margin-top: 24px; }
 
-/* ---------- Téléphone (moins de 760 px) ----------
+/* ---------- Téléphone et tablette en portrait (moins de 900 px) ----------
+   Le seuil est à 900 px et pas plus bas : en dessous, les 7 colonnes du tableau ne laissent plus assez de
+   place à l'entreprise et au poste (break-ui, 07/12/2026).
    Le titre et la recherche en haut, dans le flux. Les types dans une barre en verre fixée en bas, et le
    bouton rond « Ajouter » à côté (planche, maquette 1). Chaque ligne du tableau devient une ligne de liste. */
-@media (max-width: 759.98px) {
+@media (max-width: 899.98px) {
   .pc { display: none; }
   /* Sur téléphone, la barre du haut n'est pas en verre : seuls ses morceaux fixés en bas le sont. */
   .barre { padding: max(20px, env(safe-area-inset-top)) 20px 0; }
@@ -245,7 +252,8 @@ dialog.feuille::backdrop { background: var(--voile); }
     position: fixed; z-index: 5; left: 16px; right: 84px; bottom: max(20px, env(safe-area-inset-bottom));
     height: 60px; padding: 6px; border-radius: 30px;
   }
-  .types a { min-height: 46px; padding: 0 4px; border-radius: 24px; font-size: 13px; }
+  /* flex: auto : chaque filtre prend la place de son texte (« Alternance » plus que « Stage »). */
+  .types a { flex: 1 1 auto; min-height: 46px; padding: 0 4px; border-radius: 24px; font-size: 13px; }
   .ajouter {
     position: fixed; z-index: 5; right: 16px; bottom: max(22px, calc(env(safe-area-inset-bottom) + 2px));
     width: 56px; height: 56px; padding: 0; border-radius: 50%;
@@ -253,7 +261,7 @@ dialog.feuille::backdrop { background: var(--voile); }
   .ajouter svg { width: 24px; height: 24px; }
   .ajouter span { display: none; }
   .contenu { padding: 16px 20px 120px; }
-  .barre-fiche + .contenu { padding-top: 4px; }
+  .barre-fiche + .contenu { padding-top: 4px; padding-bottom: 48px; } /* pas de barre en bas sur la fiche */
   .resume p { flex: 1; min-width: 0; }
   .puces { margin-inline: -20px; padding-inline: 20px; }
   /* Le tableau devient une liste : une grille de deux colonnes par ligne, l'entreprise et le poste à
@@ -266,15 +274,23 @@ dialog.feuille::backdrop { background: var(--voile); }
   }
   .tableau tbody tr:first-child { border-top: 0; }
   .tableau td { display: block; padding: 0; border: 0; }
+  .tableau td.pc { display: none; } /* plus précis que la ligne du dessus, qui l'emporterait sur .pc seul */
   .tableau td.entreprise, .tableau td.poste { grid-column: 1; }
   .tableau td.poste { font-size: 13px; color: var(--texte-2); }
   .tableau td.etat { grid-column: 2; grid-row: 1 / span 2; }
   .passages .quand { width: 100%; }
 }
+/* Très petits téléphones (320 px, iPhone SE 1re génération) : le bouton Ajouter rétrécit à 48 px pour que
+   les quatre filtres tiennent sans toucher le bord de la barre. */
+@media (max-width: 359.98px) {
+  .types { right: 70px; padding: 4px; }
+  .types a { padding: 0 2px; }
+  .ajouter { width: 48px; height: 48px; right: 14px; bottom: max(26px, calc(env(safe-area-inset-bottom) + 6px)); }
+}
 
-/* ---------- PC (760 px et plus) ----------
+/* ---------- PC (900 px et plus) ----------
    La barre en verre flotte en haut, au-dessus du contenu qui défile (planche, maquette 3). */
-@media (min-width: 760px) {
+@media (min-width: 900px) {
   .tel { display: none; }
   .barre {
     position: fixed; z-index: 5; top: 12px; left: 12px; right: 12px; height: 60px; border-radius: 20px;
@@ -283,8 +299,9 @@ dialog.feuille::backdrop { background: var(--voile); }
   /* Dans la barre (déjà en verre), les types ne sont pas un second verre. */
   .types.verre { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .nom { font-size: 17px; margin-right: 8px; }
-  .types { width: 380px; }
-  .recherche { margin-left: auto; width: 260px; }
+  .types { flex: none; }
+  /* La recherche prend la place qui reste, entre 120 et 260 px : la barre tient de 900 px à l'écran large. */
+  .recherche { margin-left: auto; flex: 0 1 260px; min-width: 120px; }
   .bouton { min-height: 36px; }
   .bouton.large { min-height: 48px; }
   .contenu { max-width: 1200px; margin: 0 auto; padding: 96px 32px 48px; }
@@ -297,6 +314,6 @@ dialog.feuille::backdrop { background: var(--voile); }
   .poignee { display: none; }
 }
 /* Sur téléphone, la barre du haut n'est pas en verre (placé après la règle .verre pour la remplacer). */
-@media (max-width: 759.98px) {
+@media (max-width: 899.98px) {
   .barre.verre { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

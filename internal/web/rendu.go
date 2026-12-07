@@ -15,6 +15,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"time"
 
 	c "github.com/PiotrGc/candidatures/internal/candidature"
 )
@@ -93,7 +94,7 @@ func (a *App) introuvable(w http.ResponseWriter, r *http.Request) {
 
 // refusAutreOrigine : la réponse de CrossOriginProtection (403) quand un formulaire vient d'un autre site.
 func (a *App) refusAutreOrigine(w http.ResponseWriter, r *http.Request) {
-	log.Printf("requête d'une autre origine refusée : %s %s", r.Method, r.URL.Path)
+	log.Printf("requête d'une autre origine refusée : %s %q", r.Method, r.URL.Path)
 	a.erreur(w, http.StatusForbidden, "Refusé", "Ce formulaire vient d'un autre site. Rien n'a été enregistré.")
 }
 
@@ -130,6 +131,7 @@ func chargerStatiques() (map[string]fichierStatique, error) {
 // servirStatique sert un fichier de statique/. « Cache-Control: no-cache » : le navigateur garde le fichier
 // mais redemande à chaque fois s'il a changé, en envoyant l'ETag (If-None-Match). S'il n'a pas changé : 304,
 // sans le contenu. Une nouvelle version de l'app est donc prise tout de suite, sans nom de fichier à changer.
+// http.ServeContent fait ce travail (If-None-Match, HEAD, Range) en lisant l'en-tête ETag posé avant lui.
 func (a *App) servirStatique(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.statiques[r.PathValue("fichier")]
 	if !ok {
@@ -139,11 +141,7 @@ func (a *App) servirStatique(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", f.typ)
 	w.Header().Set("ETag", f.etag)
 	w.Header().Set("Cache-Control", "no-cache")
-	if r.Header.Get("If-None-Match") == f.etag {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	w.Write(f.contenu)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(f.contenu))
 }
 
 var nomsMois = [...]string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",

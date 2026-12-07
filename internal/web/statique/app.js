@@ -24,6 +24,12 @@ if (feuille) {
 
 // 2. Au premier envoi, le formulaire est marqué ; un second envoi est annulé. On ne désactive pas le
 // bouton : un bouton désactivé n'envoie plus sa valeur (le statut choisi, par exemple).
+// Revenir sur la page par « Précédent » peut la ressortir du cache du navigateur (bfcache) telle quelle,
+// marque comprise : on l'enlève, sinon le formulaire ne partirait plus.
+window.addEventListener('pageshow', (evenement) => {
+  if (!evenement.persisted) return;
+  for (const formulaire of document.querySelectorAll('form[data-envoye]')) delete formulaire.dataset.envoye;
+});
 for (const formulaire of document.querySelectorAll('form[method="post"]')) {
   formulaire.addEventListener('submit', (evenement) => {
     if (formulaire.dataset.envoye) {

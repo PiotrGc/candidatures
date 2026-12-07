@@ -55,6 +55,55 @@ muter "Creer sans Valider" internal/base/candidatures.go 'if err := cand.Valider
 muter "historique sans l'ancien statut" internal/base/candidatures.go 'id, string(avant.Statut), string(vers)' 'id, string(vers), string(vers)' $M
 muter "statut écrit sans passer par Passer" internal/base/candidatures.go 'apres, err := avant.Passer(vers, le)' 'apres, err := avant, error(nil); apres.Statut = vers' $M
 
+# ---------- V0.1 : modifier, annuler, sessions, connexion, protections du site ----------
+M=./internal/candidature/
+F=internal/candidature/modifier.go
+muter "annuler l'envoi garde les dates" $F 'c.EnvoyeeLe, c.DernierContact = Jour{}, Jour{}' '_ = Jour{}' $M
+muter "annuler une relance garde son jour" $F 'c.DernierContact = contactAvant(historique[:len(historique)-1], c.EnvoyeeLe)' '_ = contactAvant(historique[:len(historique)-1], c.EnvoyeeLe)' $M
+muter "contact d'avant = la relance annulée" $F 'contactAvant(historique[:len(historique)-1], c.EnvoyeeLe)' 'contactAvant(historique, c.EnvoyeeLe)' $M
+muter "contact d'avant = toujours l'envoi" $F 'v == Envoyee || v == Relancee {' 'v == Envoyee {' $M
+muter "annuler la création permis" $F 'if len(historique) < 2 {' 'if len(historique) < 1 {' $M
+muter "historique incohérent accepté" $F 'if dernier.Vers != c.Statut || dernier.De == "" {' 'if dernier.De == "" {' $M
+muter "Modifiee change aussi le statut" $F 'c.Lien, c.Lieu, c.Source, c.Notes = saisie.Lien, saisie.Lieu, saisie.Source, saisie.Notes' 'c.Lien, c.Lieu, c.Source, c.Notes, c.Statut = saisie.Lien, saisie.Lieu, saisie.Source, saisie.Notes, saisie.Statut' $M
+
+M=./internal/base/
+muter "annuler sans retirer la ligne d'historique" internal/base/candidatures.go 'DELETE FROM historique WHERE id =' 'DELETE FROM historique WHERE 0 AND id =' $M
+muter "création déjà envoyée datée du jour de saisie" internal/base/candidatures.go '		le = cand.EnvoyeeLe' '		_ = cand.EnvoyeeLe' $M
+muter "session encore valide à l'expiration" internal/base/sessions.go 'AND expire_le > ?' 'AND expire_le >= ?' $M
+muter "la purge efface les sessions valides" internal/base/sessions.go 'WHERE expire_le <= ?' 'WHERE expire_le >= ?' $M
+
+M=./internal/web/
+F=internal/web/connexion.go
+muter "blocage au 6e essai" $F 'if l.echecs >= maxEssais {' 'if l.echecs > maxEssais {' $M
+muter "blocage sans durée" $F 'l.echecs, l.bloqueJusqua = 0, maintenant.Add(dureeBlocage)' 'l.echecs, l.bloqueJusqua = 0, maintenant' $M
+muter "bon mot de passe accepté pendant le blocage" $F 'l.bloqueJusqua.Sub(maintenant); reste > 0 {' 'l.bloqueJusqua.Sub(maintenant); false && reste > 0 {' $M
+muter "succès qui ne remet pas le compteur à zéro" $F '		l.echecs = 0' '		_ = 0' $M
+muter "cookie lisible par JavaScript" $F 'HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,' 'HttpOnly: false, Secure: true, SameSite: http.SameSiteStrictMode,' $M
+muter "cookie envoyé en HTTP" $F 'HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,' 'HttpOnly: true, Secure: false, SameSite: http.SameSiteStrictMode,' $M
+muter "cookie SameSite=Lax" $F 'HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,' 'HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,' $M
+muter "session de 31 jours" $F 'dureeSession = 30 * 24 * time.Hour' 'dureeSession = 31 * 24 * time.Hour' $M
+muter "garde qui laisse passer sans session" $F 'if !a.sessionValide(r) {' 'if false && !a.sessionValide(r) {' $M
+muter "déconnexion qui garde la session en base" $F 'if err := a.base.SupprimerSession(empreinteJeton(cookie.Value)); err != nil {' 'if err := error(nil); err != nil && cookie != nil {' $M
+muter "mot de passe court accepté" $F 'utf8.RuneCountInString(mdp) < longueurMin' 'utf8.RuneCountInString(mdp) < 1' $M
+F=internal/web/serveur.go
+muter "pas de CrossOriginProtection" $F 'return entetesDeSecurite(limiterTaille(cop.Handler(mux)))' '_ = cop; return entetesDeSecurite(limiterTaille(mux))' $M
+muter "CSP qui permet les scripts en ligne" $F "script-src 'self';" "script-src 'self' 'unsafe-inline';" $M
+muter "pas de nosniff" $F 'h.Set("X-Content-Type-Options", "nosniff")' '_ = "nosniff"' $M
+muter "corps de requête sans limite" $F 'r.Body = http.MaxBytesReader(w, r.Body, tailleMaxRequete)' '_ = tailleMaxRequete' $M
+muter "serveur sans délai pour les en-têtes" $F 'ReadHeaderTimeout: 5 * time.Second,' 'ReadHeaderTimeout: 0,' $M
+F=internal/web/pages.go
+muter "modifier sans valider la saisie" $F 'err = cand.Modifiee(saisie).Valider()' 'err = nil' $M
+muter "filtre de type ignoré" $F 'if typ != "" && cand.Type != typ {' 'if false && typ != "" {' $M
+
+M=./cmd/candidatures/
+muter "SIGTERM ignoré" cmd/candidatures/main.go 'os.Interrupt, syscall.SIGTERM)' 'os.Interrupt, syscall.SIGUSR1)' $M
+
+# Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
+echo "(témoin, attendu : NE COMPILE PAS)"
+avant=$problemes
+muter "témoin invalide" internal/web/pages.go 'func (a *App) aujourdhui() c.Jour {' 'func (a *App) aujourdhui() c.Jour { ce n est pas du Go' $M
+if [ "$problemes" -eq "$((avant + 1))" ]; then problemes=$avant; else echo "LE GARDE-FOU NE MARCHE PAS"; problemes=$((problemes + 1)); fi
+
 echo
 echo "$problemes problème(s)."
 exit "$problemes"

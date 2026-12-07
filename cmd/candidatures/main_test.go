@@ -82,10 +82,10 @@ func TestArretPropreSurSIGTERM(t *testing.T) {
 func TestOptionsObligatoires(t *testing.T) {
 	ctx := context.Background()
 	var sortie strings.Builder
-	if err := lancer(ctx, nil, &sortie); err == nil || !strings.Contains(err.Error(), "-mot-de-passe") {
+	if err := lancer(ctx, func() {}, nil, &sortie); err == nil || !strings.Contains(err.Error(), "-mot-de-passe") {
 		t.Errorf("sans -mot-de-passe : %v", err)
 	}
-	if err := lancer(ctx, []string{"-mot-de-passe", filepath.Join(t.TempDir(), "absent")}, &sortie); err == nil {
+	if err := lancer(ctx, func() {}, []string{"-mot-de-passe", filepath.Join(t.TempDir(), "absent")}, &sortie); err == nil {
 		t.Error("fichier de mot de passe absent accepté")
 	}
 }

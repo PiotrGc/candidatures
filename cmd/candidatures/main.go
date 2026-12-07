@@ -34,13 +34,13 @@ func main() {
 	// peut-être (erreur notée dans le journal des incidents, serveur-http v1.1).
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := lancer(ctx, os.Args[1:], os.Stdout); err != nil {
+	if err := lancer(ctx, stop, os.Args[1:], os.Stdout); err != nil {
 		log.Fatal(err)
 	}
 }
 
 // lancer fait tout le travail, jusqu'à l'annulation de ctx. Séparé de main pour être testé.
-func lancer(ctx context.Context, args []string, sortie io.Writer) error {
+func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie io.Writer) error {
 	options := flag.NewFlagSet("candidatures", flag.ContinueOnError)
 	options.SetOutput(sortie)
 	chemin := options.String("db", "candidatures.db", "fichier de la base SQLite (créé s'il n'existe pas)")
@@ -82,6 +82,7 @@ func lancer(ctx context.Context, args []string, sortie io.Writer) error {
 	case err := <-erreurs:
 		return err
 	case <-ctx.Done():
+		stop() // on rend les signaux : un second Ctrl+C pendant l'arrêt coupe tout de suite
 	}
 	// Shutdown ferme le port, attend la fin des requêtes en cours (5 s au plus), puis rend la main.
 	arret, annuler := context.WithTimeout(context.Background(), 5*time.Second)
