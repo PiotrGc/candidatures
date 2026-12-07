@@ -59,14 +59,14 @@
     {{else}}
     <p class="second">Aucune pièce jointe. Garde ici le CV et la lettre envoyés, et le texte de l'offre : elle disparaît souvent du site.</p>
     {{end}}
-    <form class="joindre" method="post" action="/candidatures/{{.ID}}/pieces" enctype="multipart/form-data">
+    <form class="joindre" method="post" action="/candidatures/{{.ID}}/pieces#pieces" enctype="multipart/form-data">
       <fieldset class="champ"><legend>Sorte</legend>
         <div class="segments">{{range .Sortes}}
           <label><input type="radio" name="sorte" value="{{.Valeur}}"{{if .Coche}} checked{{end}}><span>{{.Libelle}}</span></label>{{end}}
         </div>
       </fieldset>
       <label class="depot">
-        <span class="depot-titre">Choisir un fichier</span>
+        <span class="cache">Fichier à joindre</span>
         <input type="file" name="fichier" accept=".pdf,.docx,.odt,.txt,.md" required data-taille-max="10485760">
         <span class="second">PDF, DOCX, ODT, TXT ou MD, 10 Mo au plus</span>
       </label>

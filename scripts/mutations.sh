@@ -89,7 +89,7 @@ F=internal/web/serveur.go
 muter "pas de CrossOriginProtection" $F 'return entetesDeSecurite(limiterTaille(cop.Handler(mux)))' '_ = cop; return entetesDeSecurite(limiterTaille(mux))' $M
 muter "CSP qui permet les scripts en ligne" $F "script-src 'self';" "script-src 'self' 'unsafe-inline';" $M
 muter "pas de nosniff" $F 'h.Set("X-Content-Type-Options", "nosniff")' '_ = "nosniff"' $M
-muter "corps de requête sans limite" $F 'r.Body = http.MaxBytesReader(w, r.Body, tailleMaxRequete)' '_ = tailleMaxRequete' $M
+muter "corps de requête sans limite" $F 'r.Body = http.MaxBytesReader(w, r.Body, limite)' '_ = limite' $M
 muter "serveur sans délai pour les en-têtes" $F 'ReadHeaderTimeout: 5 * time.Second,' 'ReadHeaderTimeout: 0,' $M
 F=internal/web/pages.go
 muter "modifier sans valider la saisie" $F 'err = cand.Modifiee(saisie).Valider()' 'err = nil' $M
@@ -97,6 +97,28 @@ muter "filtre de type ignoré" $F 'if typ != "" && cand.Type != typ {' 'if false
 
 M=./cmd/candidatures/
 muter "SIGTERM ignoré" cmd/candidatures/main.go 'os.Interrupt, syscall.SIGTERM)' 'os.Interrupt, syscall.SIGUSR1)' $M
+
+# ---------- V0.2 : les pièces jointes ----------
+M=./internal/pieces/
+F=internal/pieces/pieces.go
+muter "PDF sans vérifier sa signature" $F 'return bytes.HasPrefix(c, []byte("%PDF-"))' 'return len(c) > 0' $M
+muter "DOCX : tout ZIP accepté" $F 'contient(z, "[Content_Types].xml") && contient(z, "word/document.xml")' 'len(z.File) > 0' $M
+muter "ODT : tout type ODF accepté" $F 'lirePetit(z.File[0]) == "application/vnd.oasis.opendocument.text"' 'lirePetit(z.File[0]) != ""' $M
+muter "texte avec un octet nul accepté" $F 'utf8.Valid(c) && !bytes.Contains(c, []byte{0})' 'utf8.Valid(c)' $M
+muter "limite de taille doublée" $F 'case len(contenu) > TailleMax:' 'case len(contenu) > 2*TailleMax:' $M
+muter "nom d'origine gardé avec son chemin" $F 'if i := strings.LastIndexAny(nom, `/\`); i >= 0 {' 'if i := strings.LastIndexAny(nom, `/\`); false && i >= 0 {' $M
+muter "caractère de contrôle gardé dans le nom" $F '		if unicode.IsControl(r) {' '		if unicode.IsControl(r) && false {' $M
+muter "nom rangé : longueur seule vérifiée" $F "if !(r >= 'A' && r <= 'Z' || r >= '2' && r <= '7') {" "if r == 0 {" $M
+M=./internal/base/
+F=internal/base/pieces.go
+muter "pièce lue par une autre candidature" $F 'FROM pieces WHERE id = ? AND candidature_id = ?`,' 'FROM pieces WHERE id = ? AND ? > 0`,' $M
+muter "pièce retirée par une autre candidature" $F 'DELETE FROM pieces WHERE id = ? AND candidature_id = ? RETURNING fichier' 'DELETE FROM pieces WHERE id = ? AND ? > 0 RETURNING fichier' $M
+muter "Supprimer ne rend pas les fichiers" internal/base/candidatures.go 'fichiers = append(fichiers, p.Fichier)' '_ = p' $M
+M=./internal/web/
+muter "téléchargement ouvert dans la page" internal/web/pieces.go 'mime.FormatMediaType("attachment",' 'mime.FormatMediaType("inline",' $M
+muter "fichiers jamais effacés du disque" internal/web/pieces.go 'if err := a.pieces.Effacer(f); err != nil {' 'if err := error(nil); err != nil && f != "" {' $M
+muter "sorte non vérifiée" internal/web/pieces.go 'if errSorte != nil {' 'if false && errSorte != nil {' $M
+muter "envoi limité à 256 Kio" internal/web/serveur.go '		limite = tailleMaxEnvoi' '		limite = tailleMaxRequete' $M
 
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"

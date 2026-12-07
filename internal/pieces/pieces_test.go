@@ -165,7 +165,8 @@ func TestDossier(t *testing.T) {
 		t.Error("fichier encore là après Effacer")
 	}
 	// Un nom qui ne vient pas de Ranger est refusé avant tout accès au disque.
-	for _, piege := range []string{"../base.db", "/etc/passwd", "", "abc", nom2 + "/.."} {
+	// « ../../../../../../etc/pass » fait pile 26 caractères : seul le contrôle des caractères le refuse.
+	for _, piege := range []string{"../base.db", "/etc/passwd", "", "abc", nom2 + "/..", "../../../../../../etc/pass"} {
 		if _, err := d.Ouvrir(piege); !errors.Is(err, ErrNomRange) {
 			t.Errorf("Ouvrir(%q) : %v, attendu ErrNomRange", piege, err)
 		}
