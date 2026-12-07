@@ -117,7 +117,8 @@ muter "Supprimer ne rend pas les fichiers" internal/base/candidatures.go 'fichie
 M=./internal/web/
 muter "téléchargement ouvert dans la page" internal/web/pieces.go 'mime.FormatMediaType("attachment",' 'mime.FormatMediaType("inline",' $M
 muter "fichiers jamais effacés du disque" internal/web/pieces.go 'if err := a.pieces.Effacer(f); err != nil {' 'if err := error(nil); err != nil && f != "" {' $M
-muter "sorte non vérifiée" internal/web/pieces.go 'if errSorte != nil {' 'if false && errSorte != nil {' $M
+muter "sorte non vérifiée" internal/web/pieces.go 'case errSorte != nil:' 'case false && errSorte != nil:' $M
+muter "aucun fichier : message trompeur" internal/web/pieces.go 'case nom == "":' 'case false && nom == "":' $M
 muter "envoi limité à 256 Kio" internal/web/serveur.go '		limite = tailleMaxEnvoi' '		limite = tailleMaxRequete' $M
 
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
