@@ -134,7 +134,7 @@ func (a *App) routes() http.Handler {
 //   - form-action 'self' : les formulaires ne peuvent envoyer que vers l'app ;
 //   - frame-ancestors 'none' : aucun site ne peut afficher l'app dans un cadre (clickjacking, S18) ;
 //   - base-uri 'none' : une balise <base> injectée ne peut pas détourner les liens relatifs.
-//   - font-src 'self' : la police Cinzel du moment signature (V0.3), servie par l'app, jamais par un CDN ;
+//   - font-src 'self' : la police Cinzel du moment signature (V0.3), servie par l'app, jamais par un CDN.
 const politiqueContenu = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
 	"form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 

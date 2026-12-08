@@ -130,7 +130,8 @@ muter "fenêtre de 31 jours au lieu de 30" $F 'debut30 := j.Plus(-29)' 'debut30 
 muter "réponses futures comptées dans le taux" $F 'if !j.Avant(p.Le) {' 'if true || !j.Avant(p.Le) {' $M
 muter "taux tronqué au lieu d'arrondi" $F 'return fmt.Sprintf("%d %%", (200*n+total)/(2*total))' 'return fmt.Sprintf("%d %%", 100*n/total)' $M
 muter "entretien du jour oublié" $F 'd.Vers == Entretien && !d.Le.Avant(j)' 'd.Vers == Entretien && j.Avant(d.Le)' $M
-muter "dernières réponses sur 30 jours" $F 'debut := j.Plus(-14)' 'debut := j.Plus(-30)' $M
+muter "dernières réponses sur 30 jours" $F 'debut := j.Plus(-13)' 'debut := j.Plus(-30)' $M
+muter "doublon sans le type" internal/candidature/import.go '+ "|" + string(c.Type)' '+ ""' $M
 F=internal/candidature/import.go
 muter "type de section ignoré" $F '			typ = typeDeSection(ligne)' '			typ = Stage; _ = ligne' $M
 muter "barre échappée qui coupe la cellule" $F 'morceaux[k] = strings.TrimSpace(strings.ReplaceAll(m, remplacant, "|"))' 'morceaux[k] = strings.TrimSpace(m)' $M

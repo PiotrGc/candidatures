@@ -110,7 +110,8 @@ func typeDeSection(titre string) Type {
 // antislash (\|) fait partie du texte (c'est ainsi que Markdown l'écrit dans une cellule).
 func cellules(ligne string) []string {
 	const remplacant = "\x00" // un caractère qui ne peut pas être dans le texte collé d'un tableau
-	ligne = strings.ReplaceAll(strings.Trim(ligne, "|"), `\|`, remplacant)
+	// Une seule barre retirée de chaque côté : « || Poste | » garde sa première cellule vide (relecture Go).
+	ligne = strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(ligne, "|"), "|"), `\|`, remplacant)
 	morceaux := strings.Split(ligne, "|")
 	for k, m := range morceaux {
 		morceaux[k] = strings.TrimSpace(strings.ReplaceAll(m, remplacant, "|"))
@@ -192,9 +193,10 @@ func sourceDuLien(lien string) string {
 	return ""
 }
 
-// Cle reconnaît une candidature déjà là : même entreprise et même poste, sans tenir compte des majuscules
-// ni des espaces en trop. C'est elle qui évite les doublons quand on importe deux fois la même note.
+// Cle reconnaît une candidature déjà là : même entreprise, même poste et même type (un stage et une
+// alternance au même intitulé sont deux offres), sans tenir compte des majuscules ni des espaces en trop.
+// C'est elle qui évite les doublons quand on importe deux fois la même note.
 func Cle(c Candidature) string {
 	normal := func(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
-	return normal(c.Entreprise) + "|" + normal(c.Poste)
+	return normal(c.Entreprise) + "|" + normal(c.Poste) + "|" + string(c.Type)
 }

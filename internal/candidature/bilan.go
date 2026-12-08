@@ -62,19 +62,20 @@ func FaireBilan(cs []Candidature, hist map[int64][]Passage, j Jour) Bilan {
 	parSource := map[string]*LigneSource{}
 
 	for _, c := range cs {
-		premiere, aRepondu := Jour{}, false // la première réponse, et s'il y en a eu une avant ou le jour j
+		// La première réponse déjà arrivée le jour j : un entretien prévu plus tard (son jour est celui de
+		// l'entretien) n'est pas encore une réponse, ni pour la semaine, ni pour le taux, ni pour les sources.
+		premiere := Jour{}
 		for _, p := range hist[c.ID] {
 			if !estReponse(p.Vers) {
 				continue
 			}
-			if premiere.IsZero() {
-				premiere = p.Le
+			if p.Vers == Entretien && dansLaSemaine(p.Le) {
+				b.Entretiens++ // les entretiens de la semaine, même à venir : c'est leur jour qui compte
 			}
 			if !j.Avant(p.Le) {
-				aRepondu = true
-			}
-			if p.Vers == Entretien && dansLaSemaine(p.Le) {
-				b.Entretiens++
+				if premiere.IsZero() {
+					premiere = p.Le
+				}
 			}
 		}
 		if !premiere.IsZero() && dansLaSemaine(premiere) {
@@ -85,7 +86,7 @@ func FaireBilan(cs []Candidature, hist map[int64][]Passage, j Jour) Bilan {
 		}
 		if !c.EnvoyeeLe.Avant(debut30) && !j.Avant(c.EnvoyeeLe) {
 			b.Envoyees30++
-			if aRepondu {
+			if !premiere.IsZero() {
 				b.Reponses30++
 			}
 		}
@@ -154,7 +155,7 @@ type Reponse struct {
 // DernieresReponses rend les refus et acceptations reçus dans les 14 derniers jours (jour j compris), la
 // plus récente d'abord. Les entretiens n'y sont pas : ils ont leur propre liste.
 func DernieresReponses(cs []Candidature, hist map[int64][]Passage, j Jour) []Reponse {
-	debut := j.Plus(-14)
+	debut := j.Plus(-13) // 14 jours, le jour j compris
 	var rs []Reponse
 	for _, c := range cs {
 		h := hist[c.ID]

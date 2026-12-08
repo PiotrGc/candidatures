@@ -108,6 +108,10 @@ func TestCle(t *testing.T) {
 	if Cle(a) == Cle(Candidature{Entreprise: "Atelier Nord", Poste: "Stage dév. mobile"}) {
 		t.Error("deux postes différents ont la même clé")
 	}
+	if Cle(Candidature{Entreprise: "Atelier Nord", Poste: "Stage dév. web", Type: Stage}) ==
+		Cle(Candidature{Entreprise: "Atelier Nord", Poste: "Stage dév. web", Type: Alternance}) {
+		t.Error("le même poste en stage et en alternance a la même clé")
+	}
 	if strings.Contains(Cle(a), "  ") {
 		t.Error("espaces en double dans la clé")
 	}

@@ -73,6 +73,10 @@ func TestFaireBilan(t *testing.T) {
 	if b2 := FaireBilan(cs, hist, jour(t, "2026-12-02")); b2.Envoyees30 != 6 || b2.Reponses30 != 2 {
 		t.Errorf("30 jours au 02/12 : %d sur %d, attendu 2 sur 6", b2.Reponses30, b2.Envoyees30)
 	}
+	// Au 02/12, l'entretien de la n°3 (le 05/12) n'a pas encore eu lieu : Indeed n'a qu'une réponse (la n°6).
+	if b2 := FaireBilan(cs, hist, jour(t, "2026-12-02")); b2.Sources[1] != (LigneSource{"Indeed", 2, 1}) {
+		t.Errorf("sources au 02/12 : %+v", b2.Sources)
+	}
 	// Une semaine sans rien : pas de division par zéro.
 	vide := FaireBilan(nil, nil, jour(t, "2026-12-05"))
 	if vide.Taux30() != "—" || vide.Envoyees != 0 || len(vide.Sources) != 0 {
