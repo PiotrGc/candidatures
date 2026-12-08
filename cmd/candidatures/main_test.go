@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -38,7 +39,7 @@ func TestArretPropreSurSIGTERM(t *testing.T) {
 	defer annuler()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestProcessusAide$")
 	cmd.Env = append(os.Environ(), "CANDIDATURES_AIDE=1",
-		"CANDIDATURES_ARGS=-db "+filepath.Join(dossier, "c.db")+" -mot-de-passe "+secret+" -adresse 127.0.0.1:0")
+		"CANDIDATURES_ARGS=-db "+filepath.Join(dossier, "c.db")+" -mot-de-passe "+secret+" -adresse 127.0.0.1:0 -adresse-metriques 127.0.0.1:0")
 	sortie, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +54,11 @@ func TestArretPropreSurSIGTERM(t *testing.T) {
 		t.Fatalf("démarrage : %q", lignes.Text())
 	}
 	adresse := strings.Fields(lignes.Text())[2]
+	// La seconde ligne : les métriques (V0.5), sur leur propre port.
+	if !lignes.Scan() || !strings.HasPrefix(lignes.Text(), "métriques sur http://") {
+		t.Fatalf("métriques : %q", lignes.Text())
+	}
+	pageMetriques := strings.Fields(lignes.Text())[2]
 	// 2. Il répond : sans session, la liste renvoie vers la connexion.
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Get(adresse + "/candidatures")
@@ -62,6 +68,16 @@ func TestArretPropreSurSIGTERM(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusSeeOther {
 		t.Errorf("GET /candidatures : %d, attendu 303", res.StatusCode)
+	}
+	// La requête est comptée sur la page /metrics (le site est bien entouré de Mesurer).
+	res, err = client.Get(pageMetriques)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(page), `candidatures_http_requests_total{route="GET /candidatures",code="303"} 1`) {
+		t.Errorf("page des métriques :\n%s", page)
 	}
 	// 3. SIGTERM : il écrit « arrêt propre » et sort avec le code 0, bien avant les 10 s de `docker stop`.
 	debut := time.Now()

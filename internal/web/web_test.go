@@ -357,6 +357,13 @@ func TestStatiques(t *testing.T) {
 	if r2 := e.envoyer(req); r2.statut != http.StatusNotModified || r2.corps != "" {
 		t.Errorf("même ETag : %d, attendu 304 sans contenu", r2.statut)
 	}
+	// Chaque fichier statique a son type, sans dépendre de /etc/mime.types (absent de l'image « scratch »).
+	for fichier, typ := range map[string]string{"app.js": "text/javascript; charset=utf-8", "icone.svg": "image/svg+xml",
+		"cinzel-600.woff2": "font/woff2", "cinzel-licence.txt": "text/plain; charset=utf-8"} {
+		if r := e.get("/statique/" + fichier); r.statut != http.StatusOK || r.entete.Get("Content-Type") != typ {
+			t.Errorf("%s : %d, %q", fichier, r.statut, r.entete.Get("Content-Type"))
+		}
+	}
 	for _, chemin := range []string{"/statique/inconnu.css", "/statique/..%2fgabarits%2fbase.html"} {
 		if r := e.get(chemin); r.statut != http.StatusNotFound {
 			t.Errorf("%s : %d, attendu 404", chemin, r.statut)

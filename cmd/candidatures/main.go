@@ -6,6 +6,9 @@
 // Lancer en local :
 //
 //	candidatures -db candidatures.db -mot-de-passe /chemin/du/secret -adresse 127.0.0.1:8080 -fichiers fichiers
+//
+// Avec -adresse-metriques (V0.5), un second serveur sert /metrics (Prometheus) sur son propre port, sans
+// mot de passe : dans le homelab, seul le réseau de Prometheus le joint (V0.6).
 package main
 
 import (
@@ -25,6 +28,7 @@ import (
 
 	"github.com/PiotrGc/candidatures/internal/base"
 	"github.com/PiotrGc/candidatures/internal/candidature"
+	"github.com/PiotrGc/candidatures/internal/metriques"
 	"github.com/PiotrGc/candidatures/internal/web"
 )
 
@@ -48,6 +52,7 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	fichierMdp := options.String("mot-de-passe", "", "fichier qui contient le mot de passe (un secret Docker), obligatoire")
 	adresse := options.String("adresse", "127.0.0.1:8080", "adresse et port où écouter")
 	dossier := options.String("fichiers", "", "dossier des pièces jointes (par défaut : « fichiers » à côté de la base)")
+	adresseMetriques := options.String("adresse-metriques", "", "adresse et port de la page /metrics (vide : pas de métriques)")
 	if err := options.Parse(args); err != nil {
 		return err
 	}
@@ -72,16 +77,36 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 		return err
 	}
 
-	// On ouvre le port avant de lancer le serveur : une adresse déjà prise est une erreur immédiate, et
-	// le message « prêt » n'est écrit qu'une fois le port vraiment ouvert.
-	ecoute, err := net.Listen("tcp", *adresse)
-	if err != nil {
-		return err
+	// Les serveurs : le site, et la page /metrics si elle est demandée. Chaque port est ouvert avant de
+	// lancer son serveur : une adresse déjà prise est une erreur immédiate, et le message « prêt » n'est
+	// écrit qu'une fois les ports vraiment ouverts.
+	var serveurs []*http.Server
+	var ecoutes []net.Listener
+	if *adresseMetriques != "" {
+		m := metriques.Nouvelles()
+		site = m.Mesurer(site)
+		compter := func() (int, error) { cs, err := b.Lister(); return len(cs), err }
+		serveurs = append(serveurs, web.NouveauServeur(*adresseMetriques, m.Page(compter)))
 	}
-	serveur := web.NouveauServeur(*adresse, site)
-	erreurs := make(chan error, 1)
-	go func() { erreurs <- serveur.Serve(ecoute) }()
-	fmt.Fprintf(sortie, "prêt sur http://%s (base %s, %s)\n", ecoute.Addr(), *chemin, resume(b))
+	serveurs = append([]*http.Server{web.NouveauServeur(*adresse, site)}, serveurs...)
+	for _, s := range serveurs {
+		l, err := net.Listen("tcp", s.Addr)
+		if err != nil {
+			for _, deja := range ecoutes {
+				deja.Close()
+			}
+			return err
+		}
+		ecoutes = append(ecoutes, l)
+	}
+	erreurs := make(chan error, len(serveurs))
+	for i, s := range serveurs {
+		go func() { erreurs <- s.Serve(ecoutes[i]) }()
+	}
+	fmt.Fprintf(sortie, "prêt sur http://%s (base %s, %s)\n", ecoutes[0].Addr(), *chemin, resume(b))
+	if len(ecoutes) > 1 {
+		fmt.Fprintf(sortie, "métriques sur http://%s/metrics\n", ecoutes[1].Addr())
+	}
 
 	select {
 	case err := <-erreurs:
@@ -89,14 +114,18 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	case <-ctx.Done():
 		stop() // on rend les signaux : un second Ctrl+C pendant l'arrêt coupe tout de suite
 	}
-	// Shutdown ferme le port, attend la fin des requêtes en cours (5 s au plus), puis rend la main.
+	// Shutdown ferme les ports, attend la fin des requêtes en cours (5 s au plus en tout), puis rend la main.
 	arret, annuler := context.WithTimeout(context.Background(), 5*time.Second)
 	defer annuler()
-	if err := serveur.Shutdown(arret); err != nil {
-		return fmt.Errorf("arrêt : %w", err)
+	for _, s := range serveurs {
+		if err := s.Shutdown(arret); err != nil {
+			return fmt.Errorf("arrêt : %w", err)
+		}
 	}
-	if err := <-erreurs; !errors.Is(err, http.ErrServerClosed) {
-		return err
+	for range serveurs {
+		if err := <-erreurs; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
 	}
 	fmt.Fprintln(sortie, "arrêt propre")
 	return nil

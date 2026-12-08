@@ -38,9 +38,11 @@ var ErrBaseTropRecente = errors.New("base créée par une version plus récente 
 //     de coupure, et les lectures ne bloquent pas les écritures ;
 //   - foreign_keys(1) : SQLite ne vérifie les clés étrangères (et ne fait les ON DELETE CASCADE) que si on le
 //     lui demande, à chaque connexion ;
+//   - temp_store(2) : les tables et index temporaires de SQLite (un tri, une grosse requête) restent en
+//     mémoire. L'image « scratch » (V0.5) n'a pas de /tmp, et tout sauf /data y est en lecture seule ;
 //   - _txlock=immediate : une transaction prend le verrou d'écriture dès son début. Sans ça, deux
 //     transactions qui lisent puis écrivent pourraient se bloquer l'une l'autre (« database is locked »).
-const reglages = "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
+const reglages = "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=temp_store(2)&_txlock=immediate"
 
 // Ouvrir ouvre (ou crée) la base du fichier chemin et la met au dernier schéma.
 func Ouvrir(chemin string) (*Base, error) {

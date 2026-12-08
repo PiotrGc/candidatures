@@ -172,6 +172,18 @@ muter "restauration sans limite de 10 Mio" internal/web/serveur.go ' || r.URL.Pa
 muter "champs JSON inconnus acceptés" $F '	lecteur.DisallowUnknownFields()' '' $M
 muter "texte après l'objet JSON accepté" $F 'err != nil || lecteur.More()' 'err != nil' $M
 
+# V0.5 : la page /metrics, les types des fichiers statiques, l'option des métriques.
+M=./internal/metriques/
+F=internal/metriques/metriques.go
+muter "adresse demandée au lieu du motif" $F '		route := r.Pattern' '		route := r.URL.Path' $M
+muter "seaux non cumulés" $F '		cumul += m.seaux[i]' '		cumul = m.seaux[i]' $M
+muter "tout le site sur le port des métriques" $F '	mux.HandleFunc("GET /metrics", func' '	mux.HandleFunc("/", func' $M
+muter "base en panne : page vide en 200" $F '			http.Error(w, "base illisible", http.StatusInternalServerError)' '			_ = err' $M
+M=./internal/web/
+muter "police servie sans son type" internal/web/rendu.go '	".woff2": "font/woff2",' '' $M
+M=./cmd/candidatures/
+muter "site non mesuré" cmd/candidatures/main.go '		site = m.Mesurer(site)' '		_ = m.Mesurer(site)' $M
+
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"
 avant=$problemes

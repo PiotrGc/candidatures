@@ -12,7 +12,6 @@ import (
 	"html/template"
 	"io/fs"
 	"log"
-	"mime"
 	"net/http"
 	"path"
 	"time"
@@ -114,6 +113,17 @@ type fichierStatique struct {
 	etag    string
 }
 
+// typesStatiques : le type de chaque extension de statique/. Écrit ici, pas demandé à mime.TypeByExtension :
+// celui-ci lit /etc/mime.types, que l'image « scratch » n'a pas, et ne connaît alors ni .woff2 ni .txt
+// (l'app refusait de démarrer dans l'image, V0.5). Ici, le même type partout, quelle que soit la machine.
+var typesStatiques = map[string]string{
+	".css":   "text/css; charset=utf-8",
+	".js":    "text/javascript; charset=utf-8",
+	".svg":   "image/svg+xml",
+	".woff2": "font/woff2",
+	".txt":   "text/plain; charset=utf-8",
+}
+
 // chargerStatiques lit les fichiers statiques et calcule leur ETag une fois pour toutes.
 func chargerStatiques() (map[string]fichierStatique, error) {
 	noms, err := fs.Glob(fichiersStatiques, "statique/*")
@@ -126,8 +136,7 @@ func chargerStatiques() (map[string]fichierStatique, error) {
 		if err != nil {
 			return nil, err
 		}
-		// Le type vient de l'extension (.css → text/css) ; mime connaît ces extensions sans fichier système.
-		typ := mime.TypeByExtension(path.Ext(nom))
+		typ := typesStatiques[path.Ext(nom)]
 		if typ == "" {
 			return nil, fmt.Errorf("statique %s : type inconnu", nom)
 		}

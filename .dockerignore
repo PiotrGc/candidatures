@@ -1,0 +1,13 @@
+# Ce qui n'entre jamais dans le contexte de construction de l'image : les notes, les données d'essai, les
+# secrets, l'historique Git. Le Dockerfile ne copie que le code Go, mais le contexte entier part au démon.
+.git
+.github
+.vault
+.playwright-mcp
+design
+scripts
+*.secret
+*.db
+*.db-wal
+*.db-shm
+fichiers

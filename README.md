@@ -16,7 +16,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V0.2** : les pièces jointes (CV, lettre, offre, autre) : PDF, DOCX, ODT, TXT, MD, 10 Mo au plus, vérifiées sur leur contenu, téléchargées en pièce jointe
 - [x] **V0.3** : l'accueil (compteur de la semaine, à relancer, entretiens à venir), le bilan du samedi avec son export Markdown, l'import du tableau Obsidian
 - [x] **V0.4** : les réglages (mode clair ou sombre, 3 thèmes, 4 accents, « réduire la transparence »), l'export de toutes les données en JSON et en CSV, la restauration d'un export dans une app vide
-- [ ] **V0.5** : image Docker et CI
+- [x] **V0.5** : l'image Docker (`scratch`, nobody, lecture seule, 20 Mo), la CI (tests, image testée, publication sur GHCR à chaque tag) et la page `/metrics` sur un second port
 - [ ] **V0.6** : dans le homelab
 - [ ] **V1.0** : livraison
 
@@ -30,6 +30,16 @@ docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD":/src -w /src -e GOCACHE=/tmp/c 
 ```
 
 Les pièces jointes vont dans un dossier `fichiers` à côté de la base (option `-fichiers` pour en choisir un autre). Puis http://localhost:8080 dans Chrome ou Firefox. Le cookie de session est `Secure` et préfixé `__Host-` : hors HTTPS, seuls les navigateurs qui traitent `localhost` comme sûr l'acceptent (Safari, non). `mdp.secret`, la base et le dossier `fichiers` ne vont jamais dans le dépôt.
+
+## L'image Docker
+Publiée sur GHCR à chaque tag `v*` par la CI : `ghcr.io/piotrgc/candidatures`. Elle part de `scratch` : le binaire, et le dossier `/data` (la base et les pièces jointes), à nobody. Le mot de passe est un secret Docker, lu dans `/run/secrets/mot_de_passe` :
+
+```sh
+docker run -d -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -v candidatures-data:/data -v "$PWD/mdp.secret:/run/secrets/mot_de_passe:ro" ghcr.io/piotrgc/candidatures:v0.5.0
+```
+
+Le fichier du secret doit être lisible par nobody dans le conteneur (`chmod 644`, dans un dossier à soi seul). La page `/metrics` (Prometheus) ne s'ouvre qu'avec `-adresse-metriques` : sur son propre port, sans mot de passe, donc jamais publiée hors du réseau de Prometheus. Elle compte les requêtes par route (le motif, comme `GET /candidatures/{id}` : jamais un identifiant ni un nom d'entreprise), leur durée, et le nombre de candidatures. Tests de l'image : `docker build -t candidatures:test . && bash scripts/test-image.sh candidatures:test`.
 
 ## Lancer les tests
 Sous Linux, avec Docker, sans rien installer d'autre :
@@ -54,9 +64,10 @@ Les contrastes de la planche et du CSS de l'app (WCAG AA, thèmes clair et sombr
 | `internal/candidature` | les règles, sans base ni HTTP : `Jour` (une date sans heure, lue à Paris), statuts, relance, semaine |
 | `internal/base` | SQLite : réglages, migrations numérotées, candidatures et historique, sessions, pièces jointes |
 | `internal/pieces` | les pièces jointes : types acceptés (extension et premiers octets), nom affiché, rangement sur le disque |
+| `internal/metriques` | la page `/metrics`, au format de Prometheus, écrite à la main |
 | `internal/web` | le site : routes, connexion, écrans (`gabarits/`), CSS et JS (`statique/`), tout embarqué dans le binaire |
 | `design/planche.html` | la planche de design validée (trois maquettes, sombre et clair) |
-| `scripts/` | contrastes et mutations |
+| `scripts/` | contrastes, mutations, tests de l'image (`test-image.sh`) |
 
 ## Choix
 - **Des jours, pas des instants** : une candidature est envoyée un jour, pas à une heure. « Envoi + 10 jours » ne peut donc pas glisser d'un jour en traversant un changement d'heure, et « aujourd'hui » se lit toujours à Paris, même dans un conteneur en UTC.

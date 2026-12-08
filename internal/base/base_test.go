@@ -50,7 +50,7 @@ func brouillon(entreprise string) c.Candidature {
 
 func TestReglages(t *testing.T) {
 	b, _ := nouvelle(t)
-	for pragma, attendu := range map[string]string{"journal_mode": "wal", "foreign_keys": "1", "busy_timeout": "5000"} {
+	for pragma, attendu := range map[string]string{"journal_mode": "wal", "foreign_keys": "1", "busy_timeout": "5000", "temp_store": "2"} {
 		var v string
 		if err := b.db.QueryRow("PRAGMA " + pragma).Scan(&v); err != nil || v != attendu {
 			t.Errorf("PRAGMA %s = %q (%v), attendu %q", pragma, v, err, attendu)
