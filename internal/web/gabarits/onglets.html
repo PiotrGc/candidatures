@@ -1,0 +1,14 @@
+{{/*
+  La navigation entre les écrans (V0.3). Reçoit le nom de l'onglet actif : "aujourdhui", "candidatures" ou
+  "bilan". Sur téléphone : une barre en verre fixée en bas, avec le bouton rond « Ajouter » à côté (planche,
+  maquette 1). Sur PC : dans la barre en verre du haut. Réglages arrivera en V0.4.
+*/}}{{define "onglets"}}
+<nav class="onglets verre" aria-label="Navigation">
+  <a href="/"{{if eq . "aujourdhui"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Aujourd'hui</a>
+  <a href="/candidatures"{{if eq . "candidatures"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Candidatures</a>
+  <a href="/bilan"{{if eq . "bilan"}} aria-current="page"{{end}}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Bilan</a>
+</nav>
+<a class="bouton plein ajouter" href="/candidatures/nouvelle" aria-label="Ajouter une candidature">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Ajouter</span>
+</a>
+{{end}}

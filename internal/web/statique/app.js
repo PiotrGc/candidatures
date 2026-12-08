@@ -1,9 +1,10 @@
 // Le seul JavaScript de l'app. Servi sous /statique/app.js (la CSP interdit tout script écrit dans la page).
-// Tout marche sans lui : il ajoute trois conforts.
+// Tout marche sans lui : il ajoute quatre conforts.
 //   1. La fenêtre d'ajout ou de modification devient modale : le reste de la page est inerte, le focus
 //      reste dedans, Échap la ferme.
 //   2. Un formulaire ne part qu'une fois, même après un double clic (pas de candidature en double).
 //   3. Un fichier trop gros est refusé avant l'envoi (le serveur le refuserait aussi, mais après 10 Mo).
+//   4. Le bouton « Copier » du bilan.
 'use strict';
 
 // 1. Le serveur rend la fenêtre avec l'attribut « open » (visible même sans JavaScript, mais pas modale).
@@ -50,5 +51,21 @@ for (const champ of document.querySelectorAll('input[type="file"][data-taille-ma
     const trop = champ.files.length > 0 && champ.files[0].size > max;
     champ.setCustomValidity(trop ? 'Ce fichier dépasse 10 Mo. Réduis-le, puis réessaie.' : '');
     if (trop) champ.reportValidity();
+  });
+}
+
+// 4. Le bouton « Copier » du bilan : met le Markdown dans le presse-papiers. navigator.clipboard ne marche que
+// sur une page sûre (HTTPS, ou localhost) ; sinon, le texte est sélectionné, pour un Ctrl+C à la main.
+for (const bouton of document.querySelectorAll('button[data-copier]')) {
+  bouton.addEventListener('click', async () => {
+    const zone = document.getElementById(bouton.dataset.copier);
+    try {
+      await navigator.clipboard.writeText(zone.value);
+      bouton.textContent = 'Copié';
+    } catch {
+      zone.select();
+      bouton.textContent = 'Texte sélectionné : Ctrl+C';
+    }
+    setTimeout(() => { bouton.textContent = 'Copier'; }, 2500);
   });
 }

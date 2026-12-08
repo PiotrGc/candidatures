@@ -27,6 +27,7 @@ func semaineDeTest(t *testing.T) ([]Candidature, map[int64][]Passage) {
 		cand(5, "LinkedIn", Entretien, "2026-11-10"), // envoyée avant, 1er entretien avant, 2e entretien dans la semaine
 		cand(6, "Indeed", Refus, "2026-11-20"),       // envoyée avant, refus dans la semaine : 1 réponse
 		cand(7, "LinkedIn", AEnvoyer, ""),            // pas envoyée
+		cand(8, "Autre site", Envoyee, "2026-11-05"), // envoyée un jour avant la fenêtre de 30 jours du 05/12
 	}
 	p := func(de, vers Statut, le string) Passage { return Passage{De: de, Vers: vers, Le: j(le)} }
 	hist := map[int64][]Passage{
@@ -37,6 +38,7 @@ func semaineDeTest(t *testing.T) ([]Candidature, map[int64][]Passage) {
 		5: {p("", Envoyee, "2026-11-10"), p(Envoyee, Entretien, "2026-11-25"), p(Entretien, Entretien, "2026-12-04")},
 		6: {p("", Envoyee, "2026-11-20"), p(Envoyee, Refus, "2026-12-02")},
 		7: {p("", AEnvoyer, "2026-12-01")},
+		8: {p("", Envoyee, "2026-11-05")},
 	}
 	return cs, hist
 }
@@ -57,12 +59,19 @@ func TestFaireBilan(t *testing.T) {
 	if b.Envoyees30 != 5 || b.Reponses30 != 4 || b.Taux30() != "80 %" {
 		t.Errorf("30 jours : %d sur %d (%s), attendu 4 sur 5 (80 %%)", b.Reponses30, b.Envoyees30, b.Taux30())
 	}
-	attendu := []LigneSource{{"LinkedIn", 3, 2}, {"Indeed", 2, 2}, {"Non précisée", 1, 0}}
+	// À égalité d'envois, par ordre alphabétique : « Autre site » avant « Non précisée ».
+	attendu := []LigneSource{{"LinkedIn", 3, 2}, {"Indeed", 2, 2}, {"Autre site", 1, 0}, {"Non précisée", 1, 0}}
 	if !reflect.DeepEqual(b.Sources, attendu) {
 		t.Errorf("sources %+v\nattendu %+v", b.Sources, attendu)
 	}
 	if got := (LigneSource{"X", 3, 2}).Taux(); got != "67 %" {
 		t.Errorf("taux 2 sur 3 : %q, attendu « 67 %% »", got)
+	}
+	// Au mercredi 02/12 : 30 jours du 03/11 au 02/12, la n°8 (05/11) entre dans la fenêtre ; les réponses
+	// d'après le 02/12 (n°2 le 03/12, n°3 le 05/12) ne comptent pas encore. Envoyées : 1, 2, 3, 5, 6, 8 ;
+	// avec une réponse au 02/12 : 5 (25/11) et 6 (02/12) → 2 sur 6.
+	if b2 := FaireBilan(cs, hist, jour(t, "2026-12-02")); b2.Envoyees30 != 6 || b2.Reponses30 != 2 {
+		t.Errorf("30 jours au 02/12 : %d sur %d, attendu 2 sur 6", b2.Reponses30, b2.Envoyees30)
 	}
 	// Une semaine sans rien : pas de division par zéro.
 	vide := FaireBilan(nil, nil, jour(t, "2026-12-05"))

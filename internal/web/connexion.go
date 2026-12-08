@@ -115,10 +115,10 @@ func (l *Limiteur) Essayer(maintenant time.Time, correct func() bool) Verdict {
 	return Verdict{Restants: maxEssais - l.echecs}
 }
 
-// pageConnexion affiche le formulaire. Déjà connecté : direction la liste.
+// pageConnexion affiche le formulaire. Déjà connecté : direction l'accueil.
 func (a *App) pageConnexion(w http.ResponseWriter, r *http.Request) {
 	if a.sessionValide(r) {
-		http.Redirect(w, r, "/candidatures", http.StatusSeeOther)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
 	a.rendre(w, http.StatusOK, "connexion", pageConnexion{Titre: "Connexion"})
@@ -129,7 +129,7 @@ type pageConnexion struct {
 	Erreur string
 }
 
-// seConnecter vérifie le mot de passe. Bon : une nouvelle session (30 jours) et direction la liste, jamais
+// seConnecter vérifie le mot de passe. Bon : une nouvelle session (30 jours) et direction l'accueil, jamais
 // une adresse donnée dans la requête (pas de redirection ouverte, S19). Mauvais : 401 et le nombre
 // d'essais restants. Bloqué : 429 et l'en-tête Retry-After.
 func (a *App) seConnecter(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +159,7 @@ func (a *App) seConnecter(w http.ResponseWriter, r *http.Request) {
 			a.erreurInterne(w, err)
 			return
 		}
-		http.Redirect(w, r, "/candidatures", http.StatusSeeOther)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	}
 }
 

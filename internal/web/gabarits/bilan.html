@@ -1,0 +1,45 @@
+{{/*
+  Le bilan d'une semaine (du lundi au dimanche) : les chiffres, ce qui marche par source, et le texte à coller
+  dans Obsidian (04 Retours du projet Alternance). Reçoit une pageBilan (accueil.go).
+*/}}{{define "contenu"}}
+<header class="barre verre">
+  <h1 class="nom">Bilan</h1>
+  {{template "onglets" "bilan"}}
+</header>
+
+<main class="contenu etroit">
+  <h2 class="titre-semaine">{{.Semaine}}</h2>
+  <nav class="semaines" aria-label="Choisir la semaine">
+    <a class="bouton second-plan" href="{{.Precedente}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Semaine précédente</a>
+    {{if .Suivante}}<a class="bouton second-plan" href="{{.Suivante}}">Semaine suivante<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{{end}}
+  </nav>
+
+  <div class="resume">
+    <p><span>Envoyées</span><strong>{{.B.Envoyees}} sur {{.Objectif}}</strong></p>
+    <p><span>Réponses</span><strong>{{.B.Reponses}}</strong></p>
+    <p><span>Entretiens</span><strong>{{.B.Entretiens}}</strong></p>
+    <p><span>Taux de réponse (30 j)</span><strong>{{.B.Taux30}}</strong></p>
+  </div>
+  <p class="phrase">{{.Phrase}}</p>
+
+  <section class="bloc" aria-labelledby="t-sources">
+    <h2 id="t-sources">Par source, depuis le début</h2>
+    {{if .B.Sources}}
+    <table class="sources">
+      <thead><tr><th scope="col">Source</th><th scope="col">Envoyées</th><th scope="col">Réponses</th><th scope="col">Taux</th></tr></thead>
+      <tbody>{{range .B.Sources}}
+        <tr><th scope="row">{{.Source}}</th><td>{{.Envoyees}}</td><td>{{.Reponses}}</td><td>{{.Taux}}</td></tr>{{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="second">Aucune candidature envoyée pour l'instant.</p>
+    {{end}}
+  </section>
+
+  <section class="bloc" aria-labelledby="t-markdown">
+    <h2 id="t-markdown">À coller dans Obsidian</h2>
+    <textarea id="markdown" class="markdown" readonly rows="12" aria-labelledby="t-markdown">{{.Markdown}}</textarea>
+    <button type="button" class="bouton second-plan" data-copier="markdown">Copier</button>
+  </section>
+</main>
+{{end}}

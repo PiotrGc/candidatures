@@ -1,0 +1,32 @@
+{{/*
+  L'import de la note Obsidian « Suivi candidatures » (V0.3) : on colle la note entière, l'app crée ce qui
+  manque. Un import ne fait qu'ajouter : il ne modifie ni ne supprime rien. Reçoit une pageImport (accueil.go).
+*/}}{{define "contenu"}}
+<header class="barre verre">
+  <h1 class="nom">Importer</h1>
+  {{template "onglets" "candidatures"}}
+</header>
+
+<main class="contenu etroit">
+  {{if .Fait}}
+  <section class="bloc resultat" aria-labelledby="t-resultat">
+    <h2 id="t-resultat">Résultat</h2>
+    <p role="status"><strong>{{.Importees}} candidature{{if gt .Importees 1}}s{{end}} importée{{if gt .Importees 1}}s{{end}}</strong>, {{.Doublons}} déjà dans l'app.</p>
+    {{if .Erreurs}}
+    <p>Lignes refusées, à corriger dans la note avant de recommencer :</p>
+    <ul class="erreurs-import">{{range .Erreurs}}
+      <li>{{if .Ligne}}Ligne {{.Ligne}} : {{end}}{{.Message}}</li>{{end}}
+    </ul>
+    {{end}}
+    <p><a href="/candidatures">Voir les candidatures</a></p>
+  </section>
+  {{end}}
+
+  <p class="second">Colle ici toute ta note « Suivi candidatures » d'Obsidian. Le type vient de la section (## Stage, ## Alternance), la source du site du lien. Une candidature déjà là (même entreprise, même poste) n'est pas recréée : tu peux importer deux fois sans risque.</p>
+  <form method="post" action="/importer" class="formulaire-import">
+    <label class="champ"><span>La note Obsidian</span>
+      <textarea name="texte" rows="12" required spellcheck="false"></textarea></label>
+    <button type="submit" class="bouton plein">Importer</button>
+  </form>
+</main>
+{{end}}

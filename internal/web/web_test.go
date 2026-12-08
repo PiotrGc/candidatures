@@ -102,7 +102,7 @@ func (e *essai) post(chemin string, champs url.Values, entetes ...string) repons
 
 func (e *essai) connecter() {
 	e.t.Helper()
-	if r := e.post("/connexion", url.Values{"mot_de_passe": {e.mdp}}); r.statut != http.StatusSeeOther || r.entete.Get("Location") != "/candidatures" {
+	if r := e.post("/connexion", url.Values{"mot_de_passe": {e.mdp}}); r.statut != http.StatusSeeOther || r.entete.Get("Location") != "/" {
 		e.t.Fatalf("connexion : %d vers %q", r.statut, r.entete.Get("Location"))
 	}
 }

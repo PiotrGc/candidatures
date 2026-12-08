@@ -1,0 +1,71 @@
+{{/*
+  L'accueil, « Aujourd'hui » (planche, maquette 1) : le compteur de la semaine (le moment signature), puis ce
+  qu'il y a à faire : relancer, préparer les entretiens, voir les dernières réponses. Reçoit une pageAccueil.
+*/}}{{define "contenu"}}
+<header class="barre verre">
+  <h1 class="nom">Aujourd'hui</h1>
+  {{template "onglets" "aujourdhui"}}
+</header>
+
+<main class="contenu etroit">
+  <p class="date">{{.Date}}</p>
+
+  <section class="semaine{{if .Tenu}} tenu{{end}}" aria-label="Cette semaine">
+    {{/* L'anneau : un cercle de fond, et par-dessus un trait dont stroke-dasharray dit la longueur remplie
+         (« rempli total »). rotate(-90) le fait partir de midi. */}}
+    <svg class="anneau" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+      <circle class="piste" cx="32" cy="32" r="27" fill="none" stroke-width="7"/>
+      <circle class="plein" cx="32" cy="32" r="27" fill="none" stroke-width="7" stroke-linecap="round" stroke-dasharray="{{.Arc}}" transform="rotate(-90 32 32)"/>
+    </svg>
+    <div>
+      {{if .Tenu}}<p class="signature">Objectif tenu</p>{{end}}
+      <p class="chiffre">{{.Semaine}} sur {{.Objectif}}<small>cette semaine</small></p>
+      <p class="second">{{.Phrase}}</p>
+    </div>
+  </section>
+
+  <section class="bloc" id="a-relancer" aria-labelledby="t-relancer">
+    <h2 id="t-relancer">À relancer aujourd'hui</h2>
+    {{if .ARelancer}}
+    <ul class="liste">{{range .ARelancer}}
+      <li>
+        <div class="quoi"><a href="/candidatures/{{.ID}}">{{.Entreprise}}</a><span>{{.Poste}} · {{.Quoi}}</span></div>
+        <form method="post" action="/candidatures/{{.ID}}/statut">
+          <input type="hidden" name="vers" value="relancee">
+          <input type="hidden" name="le" value="{{$.Aujourdhui}}">
+          <input type="hidden" name="retour" value="/">
+          <button class="bouton second-plan">Relancé<span class="cache"> : {{.Entreprise}}</span></button>
+        </form>
+      </li>{{end}}
+    </ul>
+    {{else}}
+    <p class="second">Rien à relancer aujourd'hui.</p>
+    {{end}}
+  </section>
+
+  <section class="bloc" id="entretiens" aria-labelledby="t-entretiens">
+    <h2 id="t-entretiens">Entretiens à venir</h2>
+    {{if .Entretiens}}
+    <ul class="liste">{{range .Entretiens}}
+      <li><div class="quoi"><a href="/candidatures/{{.ID}}">{{.Entreprise}}</a><span>{{.Poste}} · {{.Quoi}}</span></div></li>{{end}}
+    </ul>
+    {{else}}
+    <p class="second">Aucun entretien prévu.</p>
+    {{end}}
+  </section>
+
+  <section class="bloc" id="reponses" aria-labelledby="t-reponses">
+    <h2 id="t-reponses">Dernières réponses</h2>
+    {{if .Reponses}}
+    <ul class="liste">{{range .Reponses}}
+      <li>
+        <div class="quoi"><a href="/candidatures/{{.ID}}">{{.Entreprise}}</a><span>{{.Poste}} · {{.Quoi}}</span></div>
+        <span class="statut {{.Statut}}">{{.StatutLibelle}}</span>
+      </li>{{end}}
+    </ul>
+    {{else}}
+    <p class="second">Pas de réponse ces deux dernières semaines.</p>
+    {{end}}
+  </section>
+</main>
+{{end}}

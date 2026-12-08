@@ -6,6 +6,13 @@
   sur des fonds opaques ; une seule courbe de mouvement, et rien ne bouge avec prefers-reduced-motion.
 */
 
+/* La police du moment signature (DA : une capitale à empattements dans l'esprit de Nightreign) : Cinzel,
+   licence libre OFL (statique/cinzel-licence.txt), hébergée par l'app (jamais un CDN), sous-ensemble latin. */
+@font-face {
+  font-family: "Cinzel"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("/statique/cinzel-600.woff2") format("woff2");
+}
+
 /* ---------- Tokens ----------
    light-dark(CLAIR, SOMBRE) : le navigateur prend la première valeur en thème clair, la seconde en sombre,
    selon color-scheme. Sombre par défaut ; clair si l'appareil le demande (le choix dans l'app : V0.4). */
@@ -28,6 +35,7 @@
   --ombre: light-dark(rgba(26, 26, 46, 0.14), rgba(0, 0, 0, 0.45));
   --reflet-bouton: light-dark(rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.28));
   --ombre-bouton: light-dark(rgba(26, 26, 46, 0.20), rgba(0, 0, 0, 0.25));
+  --reflet-signature: light-dark(rgba(255, 255, 255, 0.70), rgba(255, 255, 255, 0.14)); /* « OBJECTIF TENU » */
   --courbe: cubic-bezier(0.32, 0.72, 0, 1);      /* décélération douce, façon iOS */
   --duree: 240ms;
 }
@@ -119,6 +127,21 @@ h1, h2, h3 { text-wrap: balance; }
 .segments input:checked + span { background: var(--sureleve); color: var(--texte); font-weight: 600; }
 .segments input:focus-visible + span { outline: 2px solid var(--lien); outline-offset: 2px; }
 
+/* Les filtres de type, dans le contenu depuis la V0.3 (les onglets ont pris leur place dans la barre). */
+.types { width: fit-content; max-width: 100%; margin: 0 0 12px; background: var(--carte); border: 1px solid var(--filet); }
+.types a[aria-current="page"] { background: var(--sureleve); }
+
+/* Les onglets (V0.3) : en bas sur téléphone, dans la barre du haut sur PC (voir les deux @media plus bas). */
+.onglets { display: flex; gap: 2px; }
+.onglets a {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: var(--texte-2); text-decoration: none; font-size: 13px;
+}
+.onglets a[aria-current="page"] { color: var(--lien); font-weight: 600; }
+.onglets svg {
+  width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+}
+
 /* ---------- La barre ---------- */
 .nom { margin: 0; font-weight: 700; }
 .nom a { color: var(--texte); text-decoration: none; }
@@ -177,6 +200,65 @@ h1, h2, h3 { text-wrap: balance; }
 .vide { background: var(--carte); border-radius: 18px; padding: 28px 20px; text-align: center; }
 .vide p { margin: 0 0 12px; }
 .deconnexion { margin-top: 32px; text-align: center; }
+
+/* ---------- L'accueil (V0.3, planche maquette 1) ---------- */
+.date { font-size: 13px; color: var(--texte-2); margin: 0 0 12px; }
+.semaine {
+  position: relative; overflow: hidden; display: flex; gap: 18px; align-items: center;
+  padding: 18px; border-radius: 22px; background: var(--carte);
+}
+.anneau { flex: none; }
+.anneau .piste { stroke: var(--sureleve); }
+.anneau .plein { stroke: var(--texte); }
+.semaine p { margin: 4px 0 0; }
+.semaine .chiffre { margin: 0; font-size: 34px; font-weight: 700; line-height: 1; }
+.semaine .chiffre small { font-size: 15px; font-weight: 400; color: var(--texte-2); margin-left: 6px; white-space: nowrap; }
+/* Le moment signature : à 5 sur 5, le titre passe en capitales à empattements (Cinzel), et un reflet traverse
+   la carte une seule fois. Le seul moment fort de l'app ; rien ne bouge avec prefers-reduced-motion. */
+.signature {
+  margin: 0 0 8px; font-family: "Cinzel", ui-serif, Georgia, serif; font-weight: 600; font-size: 17px;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+.semaine.tenu::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%);
+  background: linear-gradient(105deg, transparent 35%, var(--reflet-signature) 50%, transparent 65%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .semaine.tenu::after { animation: reflet 1.4s var(--courbe) 0.4s 1 forwards; }
+}
+@keyframes reflet { to { transform: translateX(100%); } }
+/* Les listes de l'accueil : opaques, à lignes, comme sur la planche. */
+.liste { list-style: none; margin: 0; padding: 0; border-radius: 18px; background: var(--carte); overflow: hidden; }
+.liste li { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--filet); }
+.liste li:first-child { border-top: 0; }
+.liste form { margin: 0; flex: none; }
+.quoi { flex: 1; min-width: 0; }
+.quoi a { display: block; font-weight: 600; color: var(--texte); text-decoration: none; overflow-wrap: anywhere; }
+.quoi span { display: block; font-size: 13px; color: var(--texte-2); overflow-wrap: anywhere; }
+
+/* ---------- Le bilan et l'import (V0.3) ---------- */
+.titre-semaine { margin: 0 0 10px; font-size: 22px; }
+.semaines { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.semaines .bouton svg { width: 18px; height: 18px; }
+.phrase { margin: 0; font-weight: 600; }
+.sources {
+  width: 100%; border-collapse: separate; border-spacing: 0; background: var(--carte); border-radius: 18px;
+  overflow: hidden;
+}
+.sources th, .sources td { padding: 12px 16px; text-align: right; border-top: 1px solid var(--filet); }
+.sources thead th { font-size: 13px; font-weight: 600; color: var(--texte-2); border-top: 0; }
+.sources th:first-child { text-align: left; overflow-wrap: anywhere; }
+.markdown {
+  display: block; width: 100%; min-height: 220px; margin: 0 0 12px; padding: 12px; border-radius: 12px;
+  border: 1px solid var(--filet); background: var(--carte); resize: vertical;
+  font: 13px/1.5 ui-monospace, "SF Mono", "Cascadia Mono", monospace; /* du Markdown : du texte à copier tel quel */
+}
+.resultat { padding: 16px 18px; border-radius: 18px; background: var(--carte); margin: 0 0 24px; }
+.resultat p { margin: 0 0 8px; }
+.erreurs-import { margin: 0 0 12px; padding-left: 20px; }
+.formulaire-import textarea { font: 13px/1.5 ui-monospace, "SF Mono", "Cascadia Mono", monospace; min-height: 220px; }
+.pied { margin: 32px 0 0; text-align: center; }
+.pied + .deconnexion { margin-top: 4px; }
 
 /* ---------- La fiche ---------- */
 .sous-titre { color: var(--texte-2); margin: 0 0 12px; overflow-wrap: anywhere; }
@@ -272,12 +354,12 @@ dialog.feuille::backdrop { background: var(--voile); }
   .nom { font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; margin: 8px 0 16px; }
   .recherche input, .champ input:not([type="radio"]), .champ textarea { font-size: 17px; } /* 16 px et plus : iOS ne zoome pas */
   .recherche input { min-height: 44px; }
-  .types {
+  .onglets {
     position: fixed; z-index: 5; left: 16px; right: 84px; bottom: max(20px, env(safe-area-inset-bottom));
-    height: 60px; padding: 6px; border-radius: 30px;
+    height: 64px; padding: 4px 6px; border-radius: 32px;
   }
-  /* flex: auto : chaque filtre prend la place de son texte (« Alternance » plus que « Stage »). */
-  .types a { flex: 1 1 auto; min-height: 46px; padding: 0 4px; border-radius: 24px; font-size: 13px; }
+  .onglets a { flex: 1; min-height: 54px; border-radius: 26px; }
+  .types a { flex: 1 1 auto; padding: 0 6px; min-height: 40px; }
   .ajouter {
     position: fixed; z-index: 5; right: 16px; bottom: max(22px, calc(env(safe-area-inset-bottom) + 2px));
     width: 56px; height: 56px; padding: 0; border-radius: 50%;
@@ -286,7 +368,8 @@ dialog.feuille::backdrop { background: var(--voile); }
   .ajouter span { display: none; }
   .contenu { padding: 16px 20px 120px; }
   .barre-fiche + .contenu { padding-top: 4px; padding-bottom: 48px; } /* pas de barre en bas sur la fiche */
-  .resume p { flex: 1; min-width: 0; }
+  .resume { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } /* 2 ou 4 tuiles : 2 par ligne */
+  .resume p { min-width: 0; }
   .puces { margin-inline: -20px; padding-inline: 20px; }
   /* Le tableau devient une liste : une grille de deux colonnes par ligne, l'entreprise et le poste à
      gauche, le statut à droite ; les colonnes « PC » sont cachées. */
@@ -305,10 +388,10 @@ dialog.feuille::backdrop { background: var(--voile); }
   .passages .quand { width: 100%; }
 }
 /* Très petits téléphones (320 px, iPhone SE 1re génération) : le bouton Ajouter rétrécit à 48 px pour que
-   les quatre filtres tiennent sans toucher le bord de la barre. */
+   les trois onglets tiennent sans toucher le bord de la barre. */
 @media (max-width: 359.98px) {
-  .types { right: 70px; padding: 4px; }
-  .types a { padding: 0 2px; }
+  .onglets { right: 70px; padding: 4px; }
+  .onglets a { font-size: 13px; letter-spacing: -0.01em; }
   .ajouter { width: 48px; height: 48px; right: 14px; bottom: max(26px, calc(env(safe-area-inset-bottom) + 6px)); }
 }
 
@@ -320,12 +403,18 @@ dialog.feuille::backdrop { background: var(--voile); }
     position: fixed; z-index: 5; top: 12px; left: 12px; right: 12px; height: 60px; border-radius: 20px;
     display: flex; align-items: center; gap: 16px; padding: 0 12px 0 20px;
   }
-  /* Dans la barre (déjà en verre), les types ne sont pas un second verre. */
-  .types.verre { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  /* Dans la barre (déjà en verre), les onglets ne sont pas un second verre. */
+  .onglets.verre { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .nom { font-size: 17px; margin-right: 8px; }
-  .types { flex: none; }
-  /* La recherche prend la place qui reste, entre 120 et 260 px : la barre tient de 900 px à l'écran large. */
-  .recherche { margin-left: auto; flex: 0 1 260px; min-width: 120px; }
+  .onglets { flex: none; }
+  .onglets a { flex-direction: row; min-height: 36px; padding: 0 12px; border-radius: 10px; font-size: 15px; }
+  .onglets a[aria-current="page"] { background: var(--carte); color: var(--texte); }
+  .onglets svg { display: none; }
+  /* La recherche prend la place qui reste, entre 120 et 260 px : la barre tient de 900 px à l'écran large.
+     order : dans le HTML, la recherche vient avant les onglets ; à l'écran, elle passe juste avant Ajouter. */
+  .recherche { order: 1; margin-left: auto; flex: 0 1 260px; min-width: 120px; }
+  .ajouter { order: 2; }
+  .barre:not(:has(.recherche)) .ajouter { margin-left: auto; } /* sans recherche, Ajouter reste à droite */
   .bouton { min-height: 36px; }
   .bouton.large { min-height: 48px; }
   .contenu { max-width: 1200px; margin: 0 auto; padding: 96px 32px 48px; }

@@ -30,8 +30,9 @@ var fichiersGabarits embed.FS
 var fichiersStatiques embed.FS
 
 // nomsPages : une page = base.html (le squelette) + feuille.html (la fenêtre d'ajout et de modification)
+// + onglets.html (la navigation, V0.3)
 // + son propre fichier, qui définit le bloc « contenu ».
-var nomsPages = []string{"connexion", "liste", "fiche", "confirmer", "erreur"}
+var nomsPages = []string{"connexion", "liste", "fiche", "confirmer", "erreur", "aujourdhui", "bilan", "importer"}
 
 // chargerPages lit et vérifie tous les gabarits au démarrage. html/template échappe chaque valeur selon
 // l'endroit où elle tombe : dans du texte, « < » devient « &lt; » ; dans un href, une adresse
@@ -39,7 +40,7 @@ var nomsPages = []string{"connexion", "liste", "fiche", "confirmer", "erreur"}
 func chargerPages() (map[string]*template.Template, error) {
 	pages := make(map[string]*template.Template, len(nomsPages))
 	for _, nom := range nomsPages {
-		t, err := template.ParseFS(fichiersGabarits, "gabarits/base.html", "gabarits/feuille.html", "gabarits/"+nom+".html")
+		t, err := template.ParseFS(fichiersGabarits, "gabarits/base.html", "gabarits/feuille.html", "gabarits/onglets.html", "gabarits/"+nom+".html")
 		if err != nil {
 			return nil, fmt.Errorf("gabarit %s : %w", nom, err)
 		}

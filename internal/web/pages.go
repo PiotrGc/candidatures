@@ -285,7 +285,7 @@ func (a *App) pageDeFiche(cand c.Candidature, erreur string, fe *feuille) (pageF
 		if h.De == "" {
 			libelle = "Ajoutée : " + strings.ToLower(libelle)
 		}
-		p.Historique = append(p.Historique, lignePassage{libelle, dateLongue(h.Le), h.Le.String()})
+		p.Historique = append(p.Historique, lignePassage{libelle, dateLongue(h.Le) + heureLisible(h.Heure), h.Le.String()})
 	}
 	if len(hist) > 1 {
 		p.Annulable = hist[len(hist)-1].Vers.Libelle()
@@ -316,12 +316,20 @@ func (a *App) changerStatut(w http.ResponseWriter, r *http.Request) {
 	}
 	vers, errStatut := c.LireStatut(r.PostFormValue("vers"))
 	le, errJour := c.LireJour(r.PostFormValue("le"))
+	// L'heure ne compte que pour un entretien : tapée puis un autre bouton choisi, elle est ignorée.
+	heure := ""
+	if vers == c.Entretien {
+		heure = r.PostFormValue("heure")
+	}
+	_, errHeure := c.LireHeure(heure)
 	var err error
 	switch {
 	case errStatut != nil:
 		err = errors.New("statut inconnu")
 	case errJour != nil:
 		err = errors.New("donne la date du changement (jour, mois, année)")
+	case errHeure != nil:
+		err = errHeure
 	default:
 		var apres c.Candidature
 		if apres, err = cand.Passer(vers, le); err == nil {
@@ -329,7 +337,7 @@ func (a *App) changerStatut(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err == nil {
-		_, err = a.base.ChangerStatut(cand.ID, vers, le)
+		_, err = a.base.ChangerStatutHeure(cand.ID, vers, le, heure)
 		if errors.Is(err, base.ErrIntrouvable) { // supprimée entre-temps (dans un autre onglet)
 			a.introuvable(w, r)
 			return
@@ -341,6 +349,12 @@ func (a *App) changerStatut(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		a.afficherFiche(w, http.StatusUnprocessableEntity, cand, phrase(err), nil)
+		return
+	}
+	// Le bouton « Relancé » de l'accueil demande à y revenir. Seule l'adresse « / » est acceptée, jamais une
+	// adresse prise telle quelle dans la requête : sinon un lien piégé pourrait renvoyer ailleurs (S19).
+	if r.PostFormValue("retour") == "/" {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/candidatures/%d", cand.ID), http.StatusSeeOther)

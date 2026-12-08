@@ -1,22 +1,18 @@
 {{/*
   La liste des candidatures (planche, maquettes 2 et 3). Reçoit une pageListe (pages.go).
-  Sur PC : la barre en verre flotte en haut (nom, types, recherche, Ajouter) au-dessus du tableau.
-  Sur téléphone (app.css, sous 900 px) : le titre et la recherche en haut, les types dans une barre en
+  Sur PC : la barre en verre flotte en haut (nom, onglets, recherche, Ajouter) au-dessus du tableau.
+  Sur téléphone (app.css, sous 900 px) : le titre et la recherche en haut, les onglets dans une barre en
   verre en bas, le bouton rond « Ajouter » à côté, et chaque ligne du tableau devient une ligne de liste.
+  Les filtres de type sont dans le contenu, au-dessus des filtres de statut (V0.3).
 */}}{{define "contenu"}}
 <header class="barre verre">
   <h1 class="nom"><a href="/candidatures">Candidatures</a></h1>
-  <nav class="types segments verre" aria-label="Type de contrat">{{range .Types}}
-    <a href="{{.URL}}"{{if .Actif}} aria-current="page"{{end}}>{{.Libelle}}</a>{{end}}
-  </nav>
   <form class="recherche" method="get" action="/candidatures" role="search">
     {{if .Type}}<input type="hidden" name="type" value="{{.Type}}">{{end}}
     {{if .Statut}}<input type="hidden" name="statut" value="{{.Statut}}">{{end}}
     <input type="search" name="q" value="{{.Cherche}}" maxlength="200" placeholder="Entreprise ou poste" aria-label="Chercher une entreprise ou un poste">
   </form>
-  <a class="bouton plein ajouter" href="/candidatures/nouvelle" aria-label="Ajouter une candidature">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Ajouter</span>
-  </a>
+  {{template "onglets" "candidatures"}}
 </header>
 
 <main class="contenu">
@@ -25,6 +21,9 @@
     <p><span>À relancer</span><strong>{{.ARelancer}}</strong></p>
   </div>
 
+  <nav class="types segments" aria-label="Type de contrat">{{range .Types}}
+    <a href="{{.URL}}"{{if .Actif}} aria-current="page"{{end}}>{{.Libelle}}</a>{{end}}
+  </nav>
   <nav class="puces" aria-label="Statut">{{range .Statuts}}
     <a href="{{.URL}}"{{if .Actif}} aria-current="page"{{end}}>{{.Libelle}}</a>{{end}}
   </nav>
@@ -59,6 +58,7 @@
   </div>
   {{end}}
 
+  <p class="pied"><a href="/importer">Importer la note Obsidian</a></p>
   <form class="deconnexion" method="post" action="/deconnexion"><button class="lien-bouton">Se déconnecter</button></form>
 </main>
 {{with .Feuille}}{{template "feuille" .}}{{end}}

@@ -96,9 +96,10 @@ func (a *App) routes() http.Handler {
 	// Tout le reste demande une session (a.prive). Le motif « / » attrape aussi les adresses inconnues : sans
 	// session, elles renvoient vers la connexion comme les autres, et ne disent pas ce qui existe ou non.
 	mux.Handle("/", a.prive(a.introuvable))
-	mux.Handle("GET /{$}", a.prive(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/candidatures", http.StatusSeeOther)
-	}))
+	mux.Handle("GET /{$}", a.prive(a.accueil))
+	mux.Handle("GET /bilan", a.prive(a.bilan))
+	mux.Handle("GET /importer", a.prive(a.pageImporter))
+	mux.Handle("POST /importer", a.prive(a.importer))
 	mux.Handle("POST /deconnexion", a.prive(a.seDeconnecter))
 	mux.Handle("GET /candidatures", a.prive(a.liste))
 	mux.Handle("POST /candidatures", a.prive(a.creer))
@@ -133,7 +134,8 @@ func (a *App) routes() http.Handler {
 //   - form-action 'self' : les formulaires ne peuvent envoyer que vers l'app ;
 //   - frame-ancestors 'none' : aucun site ne peut afficher l'app dans un cadre (clickjacking, S18) ;
 //   - base-uri 'none' : une balise <base> injectée ne peut pas détourner les liens relatifs.
-const politiqueContenu = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; " +
+//   - font-src 'self' : la police Cinzel du moment signature (V0.3), servie par l'app, jamais par un CDN ;
+const politiqueContenu = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
 	"form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 // entetesDeSecurite pose les en-têtes de sécurité sur CHAQUE réponse, même une erreur ou un fichier CSS.

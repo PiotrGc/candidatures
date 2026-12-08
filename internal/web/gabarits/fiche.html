@@ -16,7 +16,8 @@
     {{if .Erreur}}<p class="erreur" role="alert">{{.Erreur}}</p>{{end}}
     {{if .Passages}}
     <form class="passages" method="post" action="/candidatures/{{.ID}}/statut">
-      <label class="champ quand"><span>Le</span><input type="date" name="le" value="{{.Aujourdhui}}" required></label>
+      <label class="champ quand"><span>Le (pour un entretien : son jour)</span><input type="date" name="le" value="{{.Aujourdhui}}" required></label>
+      <label class="champ quand"><span>Heure (entretien)</span><input type="time" name="heure"></label>
       <div class="actions">{{range .Passages}}
         <button name="vers" value="{{.Vers}}" class="bouton {{if .Principal}}plein{{else}}second-plan{{end}}">{{.Libelle}}</button>{{end}}
       </div>

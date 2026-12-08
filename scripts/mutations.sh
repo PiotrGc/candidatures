@@ -121,6 +121,32 @@ muter "sorte non vérifiée" internal/web/pieces.go 'case errSorte != nil:' 'cas
 muter "aucun fichier : message trompeur" internal/web/pieces.go 'case nom == "":' 'case false && nom == "":' $M
 muter "envoi limité à 256 Kio" internal/web/serveur.go '		limite = tailleMaxEnvoi' '		limite = tailleMaxRequete' $M
 
+# ---------- V0.3 : le bilan, l'accueil, l'import, l'heure d'entretien ----------
+M=./internal/candidature/
+F=internal/candidature/bilan.go
+muter "réponse de la semaine : la dernière, pas la première" $F 'if premiere.IsZero() {' 'if true {' $M
+muter "tous les entretiens comptés, pas ceux de la semaine" $F 'if p.Vers == Entretien && dansLaSemaine(p.Le) {' 'if p.Vers == Entretien {' $M
+muter "fenêtre de 31 jours au lieu de 30" $F 'debut30 := j.Plus(-29)' 'debut30 := j.Plus(-30)' $M
+muter "réponses futures comptées dans le taux" $F 'if !j.Avant(p.Le) {' 'if true || !j.Avant(p.Le) {' $M
+muter "taux tronqué au lieu d'arrondi" $F 'return fmt.Sprintf("%d %%", (200*n+total)/(2*total))' 'return fmt.Sprintf("%d %%", 100*n/total)' $M
+muter "entretien du jour oublié" $F 'd.Vers == Entretien && !d.Le.Avant(j)' 'd.Vers == Entretien && j.Avant(d.Le)' $M
+muter "dernières réponses sur 30 jours" $F 'debut := j.Plus(-14)' 'debut := j.Plus(-30)' $M
+F=internal/candidature/import.go
+muter "type de section ignoré" $F '			typ = typeDeSection(ligne)' '			typ = Stage; _ = ligne' $M
+muter "barre échappée qui coupe la cellule" $F 'morceaux[k] = strings.TrimSpace(strings.ReplaceAll(m, remplacant, "|"))' 'morceaux[k] = strings.TrimSpace(m)' $M
+muter "lien [offre](…) gardé tel quel" $F '		c.Lien = m[1]' '		_ = m' $M
+muter "relancée : dernier contact = envoi" $F '			c.DernierContact = relance' '			_ = relance' $M
+muter "doublon sensible aux majuscules" $F 'return strings.Join(strings.Fields(strings.ToLower(s)), " ")' 'return s' $M
+muter "sous-domaine du site ignoré" $F 'hote == site || strings.HasSuffix(hote, "."+site)' 'hote == site' $M
+M=./internal/base/
+muter "heure acceptée hors entretien" internal/base/candidatures.go 'if heure != "" && vers != c.Entretien {' 'if false && heure != "" {' $M
+muter "heure jamais écrite" internal/base/candidatures.go 'texteOuNULL(heure), maintenant' 'texteOuNULL(""), maintenant' $M
+M=./internal/web/
+muter "retour vers n'importe quelle adresse" internal/web/pages.go 'if r.PostFormValue("retour") == "/" {' 'if r.PostFormValue("retour") != "" {' $M
+muter "heure gardée pour un autre statut" internal/web/pages.go 'if vers == c.Entretien {' 'if true {' $M
+muter "pas cash le samedi" internal/web/accueil.go '	case 5: // samedi' '	case 7: // samedi' $M
+muter "import qui recrée les doublons" internal/web/accueil.go '		if deja[c.Cle(cand)] {' '		if false && deja[c.Cle(cand)] {' $M
+
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"
 avant=$problemes
