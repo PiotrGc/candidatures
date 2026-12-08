@@ -15,9 +15,10 @@ import (
 
 // Passage : une ligne de l'historique des statuts. De est vide pour la ligne de création.
 type Passage struct {
-	De   Statut
-	Vers Statut
-	Le   Jour
+	De    Statut
+	Vers  Statut
+	Le    Jour
+	Heure string // « 14:30 » pour un entretien (V0.3), vide sinon ; lue par LireHeure
 }
 
 // ErrRienAAnnuler : l'historique n'a que la ligne de création. Une création ne se défait pas, elle se

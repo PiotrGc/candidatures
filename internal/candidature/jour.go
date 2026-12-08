@@ -83,10 +83,10 @@ func (d Jour) Avant(o Jour) bool { return d.Compare(o) < 0 }
 
 // Lundi rend le lundi de la semaine de d. Une semaine va du lundi au dimanche (norme ISO 8601).
 // time.Weekday compte depuis le dimanche (0) : (jour + 6) % 7 donne le nombre de jours depuis lundi.
-func (d Jour) Lundi() Jour {
-	depuisLundi := (int(d.temps().Weekday()) + 6) % 7
-	return d.Plus(-depuisLundi)
-}
+func (d Jour) Lundi() Jour { return d.Plus(-d.RangSemaine()) }
+
+// RangSemaine rend la place du jour dans sa semaine : 0 le lundi, 5 le samedi, 6 le dimanche.
+func (d Jour) RangSemaine() int { return (int(d.temps().Weekday()) + 6) % 7 }
 
 // errJourVide : un passage de statut doit dire quel jour il a eu lieu.
 var errJourVide = errors.New("il faut une date")

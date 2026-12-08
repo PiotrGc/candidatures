@@ -99,6 +99,22 @@ func (b *Base) Lister() ([]c.Candidature, error) {
 // Tout se fait dans UNE transaction : lire, vérifier le passage (Passer), écrire. Deux changements
 // simultanés ne peuvent donc pas partir du même ancien statut. Rend la candidature mise à jour.
 func (b *Base) ChangerStatut(id int64, vers c.Statut, le c.Jour) (c.Candidature, error) {
+	return b.ChangerStatutHeure(id, vers, le, "")
+}
+
+// ErrHeureHorsEntretien : une heure n'a de sens que pour un entretien (V0.3).
+var ErrHeureHorsEntretien = errors.New("une heure ne se donne que pour un entretien")
+
+// ChangerStatutHeure fait comme ChangerStatut, avec l'heure d'un entretien (« 14:30 », ou vide). Le jour le
+// est alors celui de l'entretien, qui peut être dans le futur.
+// Erreurs en plus : une heure mal formée (candidature.LireHeure), ErrHeureHorsEntretien.
+func (b *Base) ChangerStatutHeure(id int64, vers c.Statut, le c.Jour, heure string) (c.Candidature, error) {
+	if _, err := c.LireHeure(heure); err != nil {
+		return c.Candidature{}, err
+	}
+	if heure != "" && vers != c.Entretien {
+		return c.Candidature{}, ErrHeureHorsEntretien
+	}
 	tx, err := b.db.Begin()
 	if err != nil {
 		return c.Candidature{}, err
@@ -120,8 +136,8 @@ func (b *Base) ChangerStatut(id int64, vers c.Statut, le c.Jour) (c.Candidature,
 		WHERE id = ?`, string(apres.Statut), jourSQL(apres.EnvoyeeLe), jourSQL(apres.DernierContact), maintenant, id); err != nil {
 		return c.Candidature{}, err
 	}
-	if _, err := tx.Exec(`INSERT INTO historique (candidature_id, de, vers, le, cree_le) VALUES (?, ?, ?, ?, ?)`,
-		id, string(avant.Statut), string(vers), le.String(), maintenant); err != nil {
+	if _, err := tx.Exec(`INSERT INTO historique (candidature_id, de, vers, le, heure, cree_le) VALUES (?, ?, ?, ?, ?, ?)`,
+		id, string(avant.Statut), string(vers), le.String(), texteOuNULL(heure), maintenant); err != nil {
 		return c.Candidature{}, err
 	}
 	return apres, tx.Commit()
@@ -131,25 +147,45 @@ func (b *Base) ChangerStatut(id int64, vers c.Statut, le c.Jour) (c.Candidature,
 func (b *Base) Historique(id int64) ([]Passage, error) { return historique(b.db, id) }
 
 func historique(q requeteur, id int64) ([]Passage, error) {
-	lignes, err := q.Query(`SELECT de, vers, le FROM historique WHERE candidature_id = ? ORDER BY id`, id)
+	tout, err := lireHistorique(q, `WHERE candidature_id = ?`, id)
+	return tout[id], err
+}
+
+// HistoriqueComplet rend l'historique de toutes les candidatures, par identifiant, chacun dans l'ordre. Une
+// seule requête, pour le bilan et l'accueil (au lieu d'une par candidature).
+func (b *Base) HistoriqueComplet() (map[int64][]Passage, error) { return lireHistorique(b.db, "") }
+
+// lireHistorique lit les lignes d'historique qui passent le filtre (une clause WHERE écrite dans le code,
+// jamais un texte venu de l'utilisateur : ses valeurs passent par args).
+func lireHistorique(q requeteur, filtre string, args ...any) (map[int64][]Passage, error) {
+	lignes, err := q.Query(`SELECT candidature_id, de, vers, le, heure FROM historique `+filtre+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer lignes.Close()
-	var ps []Passage
+	tout := map[int64][]Passage{}
 	for lignes.Next() {
-		var de sql.NullString
+		var id int64
+		var de, heure sql.NullString
 		var vers, le string
-		if err := lignes.Scan(&de, &vers, &le); err != nil {
+		if err := lignes.Scan(&id, &de, &vers, &le, &heure); err != nil {
 			return nil, err
 		}
-		p := Passage{De: c.Statut(de.String), Vers: c.Statut(vers)}
+		p := Passage{De: c.Statut(de.String), Vers: c.Statut(vers), Heure: heure.String}
 		if p.Le, err = c.LireJour(le); err != nil {
 			return nil, err
 		}
-		ps = append(ps, p)
+		tout[id] = append(tout[id], p)
 	}
-	return ps, lignes.Err()
+	return tout, lignes.Err()
+}
+
+// texteOuNULL : un texte vide devient NULL en base (« pas de valeur »).
+func texteOuNULL(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // Modifier remplace les champs écrits à la main de la candidature id (entreprise, poste, type, lien, lieu,
