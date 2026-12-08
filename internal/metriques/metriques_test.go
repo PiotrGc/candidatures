@@ -65,7 +65,8 @@ func TestMesurerEtPage(t *testing.T) {
 		}
 	}
 	// L'histogramme est cumulatif : 5 requêtes rapides sont déjà toutes sous la première borne.
-	if !strings.Contains(corps, `candidatures_http_request_duration_seconds_bucket{le="0.005"} 5`+"\n") {
+	if !strings.Contains(corps, `candidatures_http_request_duration_seconds_bucket{le="0.005"} 5`+"\n") ||
+		!strings.Contains(corps, `candidatures_http_request_duration_seconds_bucket{le="10"} 5`+"\n") {
 		t.Errorf("seaux non cumulés :\n%s", corps)
 	}
 	// Le second port ne sert que /metrics.
