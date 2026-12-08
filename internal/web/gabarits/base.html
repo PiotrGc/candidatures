@@ -1,21 +1,22 @@
 {{/*
   Le squelette de toutes les pages. Chaque page définit le bloc « contenu ».
   Ni script ni style écrit dans la page : la CSP les refuse (voir serveur.go). Tout est dans statique/.
-  Le thème suit l'appareil (sombre par défaut) : c'est app.css qui le fait, avec light-dark().
-*/}}{{define "base"}}<!DOCTYPE html>
-<html lang="fr">
+  Reçoit un habillage (rendu.go) : .Apparence, les réglages posés sur <html> en attributs data-…, que lit
+  app.css (V0.4) ; .Page, les données de la page, passées au bloc « contenu ».
+*/}}{{define "base"}}{{with .Apparence}}<!DOCTYPE html>
+<html lang="fr" data-mode="{{.Mode}}" data-theme="{{.Theme}}" data-accent="{{.Accent}}"{{if .TransparenceReduite}} data-transparence="reduite"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="{{if eq .Mode "sombre"}}dark{{else if eq .Mode "clair"}}light{{else}}dark light{{end}}">{{end}}
 <meta name="referrer" content="no-referrer">
-<title>{{with .Titre}}{{.}} · {{end}}Candidatures</title>
+<title>{{with .Page.Titre}}{{.}} · {{end}}Candidatures</title>
 <link rel="icon" href="/statique/icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/statique/app.css">
 <script src="/statique/app.js" defer></script>
 </head>
 <body>
-{{template "contenu" .}}
+{{template "contenu" .Page}}
 </body>
 </html>
 {{end}}

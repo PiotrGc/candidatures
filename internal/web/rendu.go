@@ -17,6 +17,7 @@ import (
 	"path"
 	"time"
 
+	"github.com/PiotrGc/candidatures/internal/base"
 	c "github.com/PiotrGc/candidatures/internal/candidature"
 )
 
@@ -32,7 +33,7 @@ var fichiersStatiques embed.FS
 // nomsPages : une page = base.html (le squelette) + feuille.html (la fenêtre d'ajout et de modification)
 // + onglets.html (la navigation, V0.3)
 // + son propre fichier, qui définit le bloc « contenu ».
-var nomsPages = []string{"connexion", "liste", "fiche", "confirmer", "erreur", "aujourdhui", "bilan", "importer"}
+var nomsPages = []string{"connexion", "liste", "fiche", "confirmer", "erreur", "aujourdhui", "bilan", "importer", "reglages"}
 
 // chargerPages lit et vérifie tous les gabarits au démarrage. html/template échappe chaque valeur selon
 // l'endroit où elle tombe : dans du texte, « < » devient « &lt; » ; dans un href, une adresse
@@ -49,11 +50,18 @@ func chargerPages() (map[string]*template.Template, error) {
 	return pages, nil
 }
 
+// habillage : ce que reçoit base.html. L'apparence choisie dans les Réglages (V0.4), posée sur <html>, et
+// les données de la page, passées telles quelles au bloc « contenu ».
+type habillage struct {
+	Apparence base.Reglages
+	Page      any
+}
+
 // rendre écrit la page nom avec ses données et le code statut. La page est d'abord rendue en mémoire :
 // si un gabarit échoue au milieu, Piotr voit une erreur 500 propre, pas une demi-page.
 func (a *App) rendre(w http.ResponseWriter, statut int, nom string, donnees any) {
 	var tampon bytes.Buffer
-	if err := a.pages[nom].ExecuteTemplate(&tampon, "base", donnees); err != nil {
+	if err := a.pages[nom].ExecuteTemplate(&tampon, "base", habillage{a.apparence(), donnees}); err != nil {
 		a.erreurInterne(w, fmt.Errorf("rendu de %s : %w", nom, err))
 		return
 	}
@@ -71,7 +79,7 @@ type pageErreur struct {
 // erreur affiche une page d'erreur lisible, dans le style de l'app.
 func (a *App) erreur(w http.ResponseWriter, statut int, titre, message string) {
 	var tampon bytes.Buffer
-	if err := a.pages["erreur"].ExecuteTemplate(&tampon, "base", pageErreur{titre, message}); err != nil {
+	if err := a.pages["erreur"].ExecuteTemplate(&tampon, "base", habillage{a.apparence(), pageErreur{titre, message}}); err != nil {
 		log.Printf("rendu de la page d'erreur : %v", err)
 		http.Error(w, titre, statut)
 		return

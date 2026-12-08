@@ -15,20 +15,16 @@
 
 /* ---------- Tokens ----------
    light-dark(CLAIR, SOMBRE) : le navigateur prend la première valeur en thème clair, la seconde en sombre,
-   selon color-scheme. Sombre par défaut ; clair si l'appareil le demande (le choix dans l'app : V0.4). */
+   selon color-scheme. Aucune couleur ailleurs que dans ces blocs : scripts/contraste.py les lit et vérifie
+   chaque paire en AA, pour chaque thème croisé avec chaque accent.
+   Les réglages (V0.4) posent des attributs sur <html> (base.html) :
+     - data-mode : appareil (sombre par défaut, clair si l'appareil le demande), sombre ou clair ;
+     - data-theme : les neutres (fond, cartes, texte) ; data-accent : la couleur de ce qui se touche ;
+     - data-transparence="reduite" : plus de verre (voir plus bas).
+   Les blocs thème et accent visent [data-…] et pas seulement :root : l'aperçu de la page Réglages pose
+   l'attribut sur une petite carte, qui prend alors les couleurs de ce thème. */
 :root {
   color-scheme: dark;
-  --fond: light-dark(#F7F8FC, #121212);          /* 60 % */
-  --carte: light-dark(#ECEEF5, #1E1E1E);         /* 30 % */
-  --sureleve: light-dark(#DCDFEA, #2A2A2A);      /* 30 % : champs actifs, pastilles */
-  --filet: light-dark(#DCDFEA, #2A2A2A);
-  --texte: light-dark(#1A1A2E, #EDEDED);
-  --texte-2: light-dark(#5A5A6E, #A0A0A0);
-  --accent: light-dark(#272757, #6B6BC7);        /* 10 % : boutons pleins */
-  --accent-texte: light-dark(#FFFFFF, #FFFFFF);
-  --lien: light-dark(#272757, #9090D5);          /* 10 % : liens, filtre actif */
-  --succes: light-dark(#2F6E4E, #7FB89A);        /* le point de « accepté », jamais un fond */
-  --verre: light-dark(rgba(247, 248, 252, 0.84), rgba(28, 28, 30, 0.78));
   --verre-bord: light-dark(rgba(255, 255, 255, 0.70), rgba(255, 255, 255, 0.12));
   --verre-reflet: light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.20));
   --voile: light-dark(rgba(26, 26, 46, 0.30), rgba(0, 0, 0, 0.45));
@@ -40,7 +36,64 @@
   --duree: 240ms;
 }
 @media (prefers-color-scheme: light) {
-  :root { color-scheme: light; }
+  :root:not([data-mode="sombre"]) { color-scheme: light; }
+}
+:root[data-mode="clair"] { color-scheme: light; }
+
+/* Les thèmes : les neutres de la DA (nuit, par défaut), puis deux variantes sobres. Le verre reprend la
+   couleur des cartes, à 84 % en clair, et en sombre à 78 % (nuit) ou 82 % (ardoise, sable) : le minimum
+   mesuré pour que le lien reste AA avec un bouton plein derrière (contraste.py). */
+:root, [data-theme="nuit"] {
+  --fond: light-dark(#F7F8FC, #121212);          /* 60 % */
+  --carte: light-dark(#ECEEF5, #1E1E1E);         /* 30 % */
+  --sureleve: light-dark(#DCDFEA, #2A2A2A);      /* 30 % : champs actifs, pastilles */
+  --filet: light-dark(#DCDFEA, #2A2A2A);
+  --texte: light-dark(#1A1A2E, #EDEDED);
+  --texte-2: light-dark(#5A5A6E, #A0A0A0);
+  --succes: light-dark(#2F6E4E, #7FB89A);        /* le point de « accepté », jamais un fond */
+  --verre: light-dark(rgba(247, 248, 252, 0.84), rgba(28, 28, 30, 0.78));
+}
+[data-theme="ardoise"] { /* des neutres froids, plus bleutés */
+  --fond: light-dark(#F4F6FA, #0E131B);
+  --carte: light-dark(#E8ECF3, #172030);
+  --sureleve: light-dark(#D6DCE7, #222C3E);
+  --filet: light-dark(#D6DCE7, #222C3E);
+  --texte: light-dark(#15202E, #E8ECF2);
+  --texte-2: light-dark(#4C576A, #9CA7B8);
+  --succes: light-dark(#2F6E4E, #7FB89A);
+  --verre: light-dark(rgba(244, 246, 250, 0.84), rgba(23, 32, 48, 0.82));
+}
+[data-theme="sable"] { /* des neutres chauds, comme du papier */
+  --fond: light-dark(#FAF8F4, #15130F);
+  --carte: light-dark(#F0ECE4, #201D19);
+  --sureleve: light-dark(#E2DCD1, #2C2823);
+  --filet: light-dark(#E2DCD1, #2C2823);
+  --texte: light-dark(#26211B, #EEE9E2);
+  --texte-2: light-dark(#5E564B, #A89F93);
+  --succes: light-dark(#2F6E4E, #7FB89A);
+  --verre: light-dark(rgba(250, 248, 244, 0.84), rgba(32, 29, 25, 0.82));
+}
+
+/* Les accents (10 %) : les boutons pleins, les liens, l'onglet actif. Le bleu Nuit de la DA par défaut. */
+:root, [data-accent="bleu"] {
+  --accent: light-dark(#272757, #6B6BC7);        /* boutons pleins */
+  --accent-texte: light-dark(#FFFFFF, #FFFFFF);
+  --lien: light-dark(#272757, #9090D5);          /* liens, filtre actif */
+}
+[data-accent="petrole"] {
+  --accent: light-dark(#1D4A55, #3B7685);
+  --accent-texte: light-dark(#FFFFFF, #FFFFFF);
+  --lien: light-dark(#1D4A55, #80BBC8);
+}
+[data-accent="prune"] {
+  --accent: light-dark(#4B2A52, #85578E);
+  --accent-texte: light-dark(#FFFFFF, #FFFFFF);
+  --lien: light-dark(#4B2A52, #C39BCA);
+}
+[data-accent="cuivre"] {
+  --accent: light-dark(#683A1C, #96582E);
+  --accent-texte: light-dark(#FFFFFF, #FFFFFF);
+  --lien: light-dark(#683A1C, #D7A17A);
 }
 
 /* ---------- Bases ---------- */
@@ -76,11 +129,12 @@ h1, h2, h3 { text-wrap: balance; }
   border: 1px solid var(--verre-bord);
   box-shadow: inset 0 1px 0 var(--verre-reflet), 0 10px 30px var(--ombre);
 }
-/* Transparence réduite (réglage du système, là où le navigateur le connaît ; l'interrupteur de l'app
-   arrive en V0.4, pour Safari) : plus de flou, un fond plein. */
+/* Transparence réduite : plus de flou, un fond plein. Deux façons de la demander : le réglage du système
+   (là où le navigateur le connaît), ou l'interrupteur de l'app (V0.4), pour Safari qui l'ignore. */
 @media (prefers-reduced-transparency: reduce) {
   .verre { background: var(--sureleve); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+[data-transparence="reduite"] .verre { background: var(--sureleve); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* ---------- Boutons ---------- */
 .bouton {
@@ -310,7 +364,7 @@ h1, h2, h3 { text-wrap: balance; }
   border: 1px solid var(--filet); background: var(--carte);
 }
 .champ textarea { min-height: 88px; resize: vertical; }
-.formulaire .segments, .joindre .segments { background: var(--carte); border: 1px solid var(--filet); }
+.formulaire .segments, .joindre .segments, .reglages .segments { background: var(--carte); border: 1px solid var(--filet); }
 .cote-a-cote { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .date-envoi { margin: 10px 0 0; }
 /* La date d'envoi ne sert que si la candidature est déjà envoyée : cachée sinon, sans JavaScript (:has). */
@@ -342,6 +396,35 @@ dialog.feuille::backdrop { background: var(--voile); }
 .confirmer { padding-top: max(14vh, 48px); }
 .confirmer .actions { margin-top: 24px; }
 
+/* ---------- Réglages (V0.4) ---------- */
+/* La roue dentée : à droite du titre sur téléphone, au bout de la barre sur PC (voir les @media). */
+.lien-reglages {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--texte-2);
+}
+.lien-reglages[aria-current="page"] { color: var(--lien); }
+.lien-reglages svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+/* Les thèmes et les accents : des cartes à cocher. La vraie case radio est invisible par-dessus (comme
+   .segments) ; l'aperçu montre le fond, une carte et l'accent du thème. */
+.choix-apparence { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.choix-apparence label { position: relative; }
+.choix-apparence input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.choix-apparence label > span {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px; border-radius: 14px;
+  background: var(--carte); border: 2px solid transparent; color: var(--texte);
+}
+.choix-apparence input:checked + span { border-color: var(--lien); font-weight: 600; }
+.choix-apparence input:focus-visible + span { outline: 2px solid var(--lien); outline-offset: 2px; }
+.apercu {
+  display: flex; align-items: flex-end; gap: 3px; width: 34px; height: 26px; padding: 4px; flex: none;
+  border-radius: 7px; background: var(--fond); border: 1px solid var(--filet);
+}
+.apercu i { display: block; flex: 1; height: 60%; border-radius: 3px; background: var(--carte); }
+.apercu i + i { height: 35%; background: var(--accent); }
+.pastille-accent { width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--accent); }
+.case { display: flex; gap: 12px; align-items: flex-start; margin: 4px 0 20px; cursor: pointer; }
+.case input { width: 22px; height: 22px; margin: 2px 0 0; flex: none; }
+.case small { display: block; font-size: 13px; margin-top: 2px; }
+
 /* ---------- Téléphone et tablette en portrait (moins de 900 px) ----------
    Le seuil est à 900 px et pas plus bas : en dessous, les 7 colonnes du tableau ne laissent plus assez de
    place à l'entreprise et au poste (break-ui, 07/12/2026).
@@ -350,7 +433,8 @@ dialog.feuille::backdrop { background: var(--voile); }
 @media (max-width: 899.98px) {
   .pc { display: none; }
   /* Sur téléphone, la barre du haut n'est pas en verre : seuls ses morceaux fixés en bas le sont. */
-  .barre { padding: max(20px, env(safe-area-inset-top)) 20px 0; }
+  .barre { position: relative; padding: max(20px, env(safe-area-inset-top)) 64px 0 20px; }
+  .lien-reglages { position: absolute; top: calc(max(20px, env(safe-area-inset-top)) + 4px); right: 12px; }
   .nom { font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; margin: 8px 0 16px; }
   .recherche input, .champ input:not([type="radio"]), .champ textarea { font-size: 17px; } /* 16 px et plus : iOS ne zoome pas */
   .recherche input { min-height: 44px; }
@@ -414,6 +498,7 @@ dialog.feuille::backdrop { background: var(--voile); }
      order : dans le HTML, la recherche vient avant les onglets ; à l'écran, elle passe juste avant Ajouter. */
   .recherche { order: 1; margin-left: auto; flex: 0 1 260px; min-width: 120px; }
   .ajouter { order: 2; }
+  .lien-reglages { order: 3; flex: none; }
   .barre:not(:has(.recherche)) .ajouter { margin-left: auto; } /* sans recherche, Ajouter reste à droite */
   .bouton { min-height: 36px; }
   .bouton.large { min-height: 48px; }

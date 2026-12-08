@@ -148,6 +148,30 @@ muter "heure gardée pour un autre statut" internal/web/pages.go 'if vers == c.E
 muter "pas cash le samedi" internal/web/accueil.go '	case 5: // samedi' '	case 7: // samedi' $M
 muter "import qui recrée les doublons" internal/web/accueil.go '		if deja[c.Cle(cand)] {' '		if false && deja[c.Cle(cand)] {' $M
 
+# V0.4 : les réglages, l'export et la restauration.
+M=./internal/base/
+F=internal/base/export.go
+muter "restauration dans une base non vide" $F '	if n > 0 {' '	if n > 99 {' $M
+muter "candidature restaurée sans Valider" $F '			err = cand.Valider()' '			_ = cand' $M
+muter "statut de passage pas vérifié" $F '	vers, err := c.LireStatut(l.Vers)' '	vers, err := c.Statut(l.Vers), error(nil)' $M
+muter "heure restaurée hors entretien" $F '		if vers != c.Entretien {' '		if vers != c.Entretien && false {' $M
+muter "nom rangé pas vérifié" $F '	if !pieces.NomRangeValide(l.Fichier) {' '	if false {' $M
+muter "pièce sans fichier restaurée" $F '		if !fichierPresent(l.Fichier) {' '		if false {' $M
+muter "horodatage pas vérifié" $F 'time.Parse(time.RFC3339Nano, h); err != nil {' 'time.Parse(time.RFC3339Nano, h); err != nil && false {' $M
+muter "identifiant 0 restauré" $F 'return 0, nil, fmt.Errorf("candidature : identifiant %d invalide", l.ID)' '_ = l.ID' $M
+muter "historique incohérent restauré" $F '(len(h) == 0 || h[len(h)-1].Vers != cand.Statut)' '(len(h) == 0)' $M
+muter "autre version acceptée" $F 'e.Format != FormatExport || e.Version != VersionExport' 'e.Format != FormatExport' $M
+M=./internal/web/
+F=internal/web/reglages.go
+muter "valeur inconnue enregistrée" $F '	if !okM || !okT || !okA {' '	if !okM || !okT || (!okA && false) {' $M
+muter "transparence toujours réduite" $F 'r.PostFormValue("transparence") == "reduite"' 'true' $M
+muter "formule CSV pas neutralisée" $F 'strings.ContainsRune("=+-@\t\r", rune(s[0]))' 'strings.ContainsRune("=", rune(s[0]))' $M
+muter "CSV sans BOM" $F '	tampon.WriteString("\uFEFF")' '' $M
+muter "thème inconnu en base gardé" $F '	r.Theme, _ = parmi(themes, r.Theme)' '' $M
+muter "restauration sans limite de 10 Mio" internal/web/serveur.go ' || r.URL.Path == "/reglages/restaurer")' ' || false)' $M
+muter "champs JSON inconnus acceptés" $F '	lecteur.DisallowUnknownFields()' '' $M
+muter "texte après l'objet JSON accepté" $F 'err != nil || lecteur.More()' 'err != nil' $M
+
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"
 avant=$problemes

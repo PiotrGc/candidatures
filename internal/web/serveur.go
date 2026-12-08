@@ -101,6 +101,11 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /importer", a.prive(a.pageImporter))
 	mux.Handle("POST /importer", a.prive(a.importer))
 	mux.Handle("POST /deconnexion", a.prive(a.seDeconnecter))
+	mux.Handle("GET /reglages", a.prive(a.pageDesReglages))
+	mux.Handle("POST /reglages", a.prive(a.enregistrerReglages))
+	mux.Handle("POST /reglages/restaurer", a.prive(a.restaurer))
+	mux.Handle("GET /export.json", a.prive(a.exporterJSON))
+	mux.Handle("GET /export.csv", a.prive(a.exporterCSV))
 	mux.Handle("GET /candidatures", a.prive(a.liste))
 	mux.Handle("POST /candidatures", a.prive(a.creer))
 	mux.Handle("GET /candidatures/nouvelle", a.prive(a.nouvelle))
@@ -156,12 +161,13 @@ func entetesDeSecurite(suivant http.Handler) http.Handler {
 
 // limiterTaille coupe le corps de chaque requête à tailleMaxRequete. http.MaxBytesReader ne lit rien
 // d'avance : c'est la lecture du formulaire (ParseForm) qui échoue au-delà, avec une *http.MaxBytesError.
-// Seul l'envoi d'une pièce (POST …/pieces) a droit à tailleMaxEnvoi. Une autre adresse finissant par /pieces
-// ne mène à rien (404, ou la connexion sans session) : son corps n'est jamais lu.
+// Seuls l'envoi d'une pièce (POST …/pieces) et la restauration d'un export (POST /reglages/restaurer, V0.4)
+// ont droit à tailleMaxEnvoi. Une autre adresse finissant par /pieces ne mène à rien (404, ou la connexion
+// sans session) : son corps n'est jamais lu.
 func limiterTaille(suivant http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limite := int64(tailleMaxRequete)
-		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/pieces") {
+		if r.Method == http.MethodPost && (strings.HasSuffix(r.URL.Path, "/pieces") || r.URL.Path == "/reglages/restaurer") {
 			limite = tailleMaxEnvoi
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limite)

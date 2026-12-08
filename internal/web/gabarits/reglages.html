@@ -1,0 +1,64 @@
+{{/*
+  Les réglages (V0.4) : l'apparence, l'export des données et la restauration d'un export.
+  Reçoit une pageReglages (reglages.go). Chaque aperçu de thème porte son propre data-theme : il prend les
+  couleurs de ce thème (app.css), quel que soit celui de la page.
+*/}}{{define "contenu"}}
+<header class="barre verre">
+  <h1 class="nom">Réglages</h1>
+  {{template "onglets" "reglages"}}
+</header>
+
+<main class="contenu etroit">
+  <form method="post" action="/reglages" class="reglages">
+    <section class="bloc" aria-labelledby="t-apparence">
+      <h2 id="t-apparence">Apparence</h2>
+      <fieldset class="champ"><legend>Mode</legend>
+        <div class="segments">{{range .Modes}}
+          <label><input type="radio" name="mode" value="{{.Valeur}}"{{if .Coche}} checked{{end}}><span>{{.Libelle}}</span></label>{{end}}
+        </div>
+      </fieldset>
+      <fieldset class="champ"><legend>Thème</legend>
+        <div class="choix-apparence">{{range .Themes}}
+          <label><input type="radio" name="theme" value="{{.Valeur}}"{{if .Coche}} checked{{end}}>
+            <span><span class="apercu" data-theme="{{.Valeur}}" aria-hidden="true"><i></i><i></i></span>{{.Libelle}}</span></label>{{end}}
+        </div>
+      </fieldset>
+      <fieldset class="champ"><legend>Accent</legend>
+        <div class="choix-apparence">{{range .Accents}}
+          <label><input type="radio" name="accent" value="{{.Valeur}}"{{if .Coche}} checked{{end}}>
+            <span><span class="pastille-accent" data-accent="{{.Valeur}}" aria-hidden="true"></span>{{.Libelle}}</span></label>{{end}}
+        </div>
+      </fieldset>
+      <label class="case">
+        <input type="checkbox" name="transparence" value="reduite"{{if .TransparenceReduite}} checked{{end}}>
+        <span>Réduire la transparence<small class="second">Plus de flou derrière les barres : des fonds pleins. Le réglage du système suffit, sauf sur Safari.</small></span>
+      </label>
+      <button type="submit" class="bouton plein">Enregistrer</button>
+    </section>
+  </form>
+
+  <section class="bloc" id="export" aria-labelledby="t-export">
+    <h2 id="t-export">Tes données</h2>
+    <p class="second">Tout ce que contient l'app, à garder ou à ouvrir ailleurs. Le JSON a tout (historique et liste des pièces jointes compris) et se restaure ; le CSV s'ouvre dans un tableur, une ligne par candidature. Les fichiers des pièces jointes n'y sont pas : ils sont dans la sauvegarde du homelab.</p>
+    <div class="actions">
+      <a class="bouton second-plan" href="/export.json" download>Exporter en JSON</a>
+      <a class="bouton second-plan" href="/export.csv" download>Exporter en CSV</a>
+    </div>
+  </section>
+
+  <section class="bloc" id="restaurer" aria-labelledby="t-restaurer">
+    <h2 id="t-restaurer">Restaurer un export</h2>
+    {{if .Message}}<p class="resultat" role="status">{{.Message}}</p>{{end}}
+    {{if .ErreurRestauration}}<p class="erreur" role="alert">{{.ErreurRestauration}}</p>{{end}}
+    <p class="second">Seulement dans une app vide : une restauration ne mélange jamais deux jeux de données. Tout est vérifié avant d'écrire ; une seule ligne fausse, et rien n'est restauré.</p>
+    <form class="joindre" method="post" action="/reglages/restaurer#restaurer" enctype="multipart/form-data">
+      <label class="depot">
+        <span class="cache">Fichier d'export</span>
+        <input type="file" name="fichier" accept=".json,application/json" required data-taille-max="10485760">
+        <span class="second">Le fichier .json d'un export, 10 Mo au plus</span>
+      </label>
+      <button type="submit" class="bouton second-plan">Restaurer</button>
+    </form>
+  </section>
+</main>
+{{end}}

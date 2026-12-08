@@ -14,8 +14,8 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V0.0** : les règles (statuts et passages permis, relance à J+10, semaine du lundi au dimanche à l'heure de Paris) et la base SQLite (WAL, migrations, historique des statuts), sans écran
 - [x] **V0.1** : la connexion (mot de passe, session de 30 jours, blocage après 5 essais) et les écrans : liste filtrée, fiche, ajouter, modifier, changer de statut, annuler le dernier changement, supprimer
 - [x] **V0.2** : les pièces jointes (CV, lettre, offre, autre) : PDF, DOCX, ODT, TXT, MD, 10 Mo au plus, vérifiées sur leur contenu, téléchargées en pièce jointe
-- [ ] **V0.3** : relances et bilan du samedi
-- [ ] **V0.4** : thèmes et transparence réduite
+- [x] **V0.3** : l'accueil (compteur de la semaine, à relancer, entretiens à venir), le bilan du samedi avec son export Markdown, l'import du tableau Obsidian
+- [x] **V0.4** : les réglages (mode clair ou sombre, 3 thèmes, 4 accents, « réduire la transparence »), l'export de toutes les données en JSON et en CSV, la restauration d'un export dans une app vide
 - [ ] **V0.5** : image Docker et CI
 - [ ] **V0.6** : dans le homelab
 - [ ] **V1.0** : livraison
@@ -80,3 +80,5 @@ Les contrastes de la planche et du CSS de l'app (WCAG AA, thèmes clair et sombr
   - chaque fichier est rangé sous un nom aléatoire (le nom d'origine n'est qu'une étiquette), dans un dossier en 0700 ;
   - le téléchargement part toujours en pièce jointe, jamais affiché comme une page de l'app ;
   - l'envoi est lu en flux, sans fichier temporaire (l'image `scratch` n'en a pas).
+- **Les données ne sont jamais enfermées** (V0.4) : `/export.json` garde chaque ligne telle qu'en base, et se restaure dans une app vide (tout ou rien, chaque ligne vérifiée par la base puis par les règles du code). `/export.csv` s'ouvre dans un tableur : point-virgule, BOM UTF-8, et les cellules qui commencent par `=`, `+`, `-` ou `@` sont neutralisées (injection de formule). Le contenu des pièces jointes n'est pas dans l'export : il est dans la sauvegarde du volume.
+- **Les réglages d'apparence** (V0.4) sont gardés en base et posés par le serveur sur `<html>` (`data-theme`, `data-accent`…) : aucun JavaScript, et chaque thème croisé avec chaque accent passe AA (`scripts/contraste.py`).
