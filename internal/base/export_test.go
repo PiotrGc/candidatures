@@ -126,7 +126,7 @@ func TestRestaurerRefuse(t *testing.T) {
 		"lien javascript":              func(e *Export) { e.Candidatures[0].Lien = "javascript:alert(1)" },
 		"jour impossible":              func(e *Export) { e.Candidatures[1].EnvoyeeLe = texte("2026-02-30") },
 		"horodatage faux":              func(e *Export) { e.Candidatures[0].CreeLe = "hier" },
-		"passage inconnu":              func(e *Export) { e.Historique[0].Vers = "perdue" },
+		"passage inconnu":              func(e *Export) { e.Historique[1].Vers = "perdue" }, // pas la dernière ligne de Kestrel
 		"passage d'un inconnu":         func(e *Export) { e.Historique[0].De = texte("perdue") },
 		"heure hors entretien":         func(e *Export) { e.Historique[0].Heure = texte("10:00") },
 		"heure impossible":             func(e *Export) { e.Historique[2].Heure = texte("25:00") }, // le passage à « entretien » de Kestrel
