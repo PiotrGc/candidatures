@@ -27,9 +27,11 @@ docker run -d --name "$nom" --read-only --cap-drop ALL --security-opt no-new-pri
 for _ in $(seq 50); do docker logs "$nom" 2>&1 | grep -q "prêt sur" && break; sleep 0.1; done
 
 # Playwright partage le réseau de l'app (--network container:…) : il la joint sur localhost, la seule adresse
-# où un navigateur accepte le cookie Secure de la session en HTTP. npm ci installe la version exacte du
-# fichier de verrouillage (package-lock.json), sans lancer de script d'installation.
+# où un navigateur accepte le cookie Secure de la session en HTTP. Les tests sont montés en lecture seule et
+# copiés dans le /tmp du conteneur : npm ci y installe la version exacte du fichier de verrouillage
+# (package-lock.json), sans lancer de script d'installation, et rien n'est écrit dans le dépôt (ni
+# node_modules, ni résultats). Ça marche aussi en CI, où Docker n'est pas rootless.
 docker run --rm --network "container:$nom" --ipc=host --cap-drop ALL --security-opt no-new-privileges \
-  -v "$PWD/e2e:/e2e" -v "$tmp/mot_de_passe:/secret:ro" -w /e2e -e BASE=http://localhost:8080 -e SECRET=/secret \
+  -v "$PWD/e2e:/e2e:ro" -v "$tmp/mot_de_passe:/secret:ro" -e BASE=http://localhost:8080 -e SECRET=/secret \
   -e npm_config_cache=/tmp/npm -e HOME=/tmp \
-  "$pw" sh -c 'npm ci --ignore-scripts --no-audit --no-fund --loglevel=error && npx playwright test'
+  "$pw" sh -c 'cp -r /e2e /tmp/e2e && cd /tmp/e2e && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error && npx playwright test'

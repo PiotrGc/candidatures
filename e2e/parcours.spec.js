@@ -95,7 +95,7 @@ test('changer l\'apparence, puis revenir au défaut', async ({ page }) => {
   await expect(html).not.toHaveAttribute('data-transparence', 'reduite');
 });
 
-test('les quatre écrans s\'ouvrent sans déborder', async ({ page }) => {
+test('les cinq écrans s\'ouvrent sans déborder', async ({ page }) => {
   for (const chemin of ['/', '/candidatures', '/bilan', '/reglages', '/importer']) {
     await page.goto(chemin);
     await expect(page.locator('h1')).toBeVisible();
