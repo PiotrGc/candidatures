@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,6 +68,21 @@ func Ouvrir(chemin string) (*Base, error) {
 
 // Fermer ferme la base. SQLite vide alors le journal WAL dans le fichier principal.
 func (b *Base) Fermer() error { return b.db.Close() }
+
+// CopierVers écrit une copie cohérente de toute la base dans le fichier chemin, qui ne doit pas exister
+// (V0.6, pour la sauvegarde du homelab). VACUUM INTO lit la base dans une seule transaction : la copie est
+// celle d'un instant, même si l'app écrit en même temps (WAL). Copier le fichier .db à la main, lui,
+// pourrait attraper une écriture à moitié faite, ou oublier ce qui est encore dans le fichier -wal.
+func (b *Base) CopierVers(chemin string) error {
+	if chemin == "" || strings.ContainsAny(chemin, "?#") {
+		return fmt.Errorf("chemin de copie invalide %q", chemin)
+	}
+	if _, err := os.Stat(chemin); err == nil {
+		return fmt.Errorf("copie : %s existe déjà, je ne l'écrase pas", chemin)
+	}
+	_, err := b.db.Exec(`VACUUM INTO ?`, chemin)
+	return err
+}
 
 // Version rend le numéro de la dernière migration appliquée (PRAGMA user_version, un entier gardé par
 // SQLite dans l'en-tête du fichier).

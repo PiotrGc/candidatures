@@ -16,6 +16,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/PiotrGc/candidatures/internal/base"
+	"github.com/PiotrGc/candidatures/internal/candidature"
 )
 
 // TestProcessusAide n'est pas un vrai test : quand la variable CANDIDATURES_AIDE est posée, il devient le
@@ -103,5 +106,42 @@ func TestOptionsObligatoires(t *testing.T) {
 	}
 	if err := lancer(ctx, func() {}, []string{"-mot-de-passe", filepath.Join(t.TempDir(), "absent")}, &sortie); err == nil {
 		t.Error("fichier de mot de passe absent accepté")
+	}
+}
+
+// -copie-vers (V0.6) : écrit la copie et s'arrête, sans mot de passe ni serveur ; refuse une base absente.
+func TestCopieVers(t *testing.T) {
+	dossier := t.TempDir()
+	db := filepath.Join(dossier, "c.db")
+	var sortie strings.Builder
+	// Une base absente : refusée, et pas créée.
+	err := lancer(context.Background(), func() {}, []string{"-db", db, "-copie-vers", filepath.Join(dossier, "copie.db")}, &sortie)
+	if err == nil {
+		t.Fatal("copie d'une base absente acceptée")
+	}
+	if _, err := os.Stat(db); err == nil {
+		t.Error("la base absente a été créée")
+	}
+	// Une base qui existe : copiée.
+	b, err := base.Ouvrir(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Creer(candidature.Candidature{Entreprise: "Atelier Nord", Poste: "Dev", Type: candidature.Stage, Statut: candidature.AEnvoyer})
+	b.Fermer()
+	copie := filepath.Join(dossier, "copie.db")
+	if err := lancer(context.Background(), func() {}, []string{"-db", db, "-copie-vers", copie}, &sortie); err != nil {
+		t.Fatal(err)
+	}
+	c, err := base.Ouvrir(copie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Fermer()
+	if cs, _ := c.Lister(); len(cs) != 1 || cs[0].Entreprise != "Atelier Nord" {
+		t.Errorf("copie : %+v", cs)
+	}
+	if !strings.Contains(sortie.String(), "copie de "+db+" écrite dans "+copie) {
+		t.Errorf("sortie : %q", sortie.String())
 	}
 }

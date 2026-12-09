@@ -85,6 +85,12 @@ code=$(requete --data-urlencode "entreprise=Atelier Témoin" -d poste=Développe
 [ "$code" = "303" ] && [ "$(requete "$site/export.json")" = "200" ] && grep -q '"entreprise": "Atelier Témoin"' "$tmp/corps"
 verifier "ajout d'une candidature, puis export JSON" $?
 
+# 5 bis. La copie de sauvegarde (V0.6) : un second conteneur, sans réseau, copie la base pendant que l'app
+#    tourne (VACUUM INTO), dans le volume, comme le fera la sauvegarde du homelab.
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$volume:/data" \
+  "$image" -db /data/candidatures.db -copie-vers /data/sauvegarde.db 2>&1 | grep -q "écrite dans /data/sauvegarde.db (1 candidatures"
+verifier "copie cohérente de la base pendant que l'app tourne (-copie-vers)" $?
+
 # 6. Les métriques : la route est comptée sous son motif, sans nom d'entreprise ; promtool accepte la page ;
 #    le second port ne sert que /metrics.
 curl -s --max-time 2 "http://127.0.0.1:$mport/metrics" > "$tmp/metrics"

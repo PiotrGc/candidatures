@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -268,5 +269,35 @@ func TestEcrituresParalleles(t *testing.T) {
 	}
 	if got := c.EnvoyeesDansLaSemaine(liste, jour(t, "2026-12-05")); got != 20 {
 		t.Errorf("semaine : %d envoyées, attendu 20", got)
+	}
+}
+
+// La copie (V0.6, sauvegarde) : une base à part, identique, écrite pendant que la base est ouverte ; jamais
+// par-dessus un fichier qui existe.
+func TestCopierVers(t *testing.T) {
+	b, chemin := nouvelle(t)
+	id, _ := b.Creer(brouillon("Atelier Nord"))
+	if _, err := b.ChangerStatut(id, c.Envoyee, jour(t, "2026-12-01")); err != nil {
+		t.Fatal(err)
+	}
+	b.Creer(brouillon("Kestrel"))
+	avant, _ := b.Exporter()
+	copie := filepath.Join(filepath.Dir(chemin), "copie.db")
+	if err := b.CopierVers(copie); err != nil {
+		t.Fatal(err)
+	}
+	// La base d'origine continue d'écrire : la copie n'en sait rien.
+	b.Creer(brouillon("Après la copie"))
+	c2 := ouvrir(t, copie)
+	defer c2.Fermer()
+	apres, _ := c2.Exporter()
+	if !reflect.DeepEqual(avant, apres) || len(apres.Candidatures) != 2 || len(apres.Historique) != 3 {
+		t.Errorf("copie :\n%+v\norigine avant la copie :\n%+v", apres, avant)
+	}
+	if err := b.CopierVers(copie); err == nil || !strings.Contains(err.Error(), "existe déjà") {
+		t.Errorf("copie par-dessus un fichier : %v", err)
+	}
+	if err := b.CopierVers("x.db?mode=ro"); err == nil {
+		t.Error("chemin avec « ? » accepté")
 	}
 }

@@ -17,7 +17,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V0.3** : l'accueil (compteur de la semaine, à relancer, entretiens à venir), le bilan du samedi avec son export Markdown, l'import du tableau Obsidian
 - [x] **V0.4** : les réglages (mode clair ou sombre, 3 thèmes, 4 accents, « réduire la transparence »), l'export de toutes les données en JSON et en CSV, la restauration d'un export dans une app vide
 - [x] **V0.5** : l'image Docker (`scratch`, nobody, lecture seule, 20 Mo), la CI (tests, image testée, publication sur GHCR à chaque tag) et la page `/metrics` sur un second port
-- [ ] **V0.6** : dans le homelab
+- [x] **V0.6** : dans le homelab (dépôt `homelab`, V1.2) : son propre site par Tailscale (port 8443), ses métriques dans Prometheus, et la copie cohérente de la base pour la sauvegarde (`-copie-vers`, un `VACUUM INTO`, sans arrêter l'app)
 - [ ] **V1.0** : livraison
 
 ## Lancer l'app en local

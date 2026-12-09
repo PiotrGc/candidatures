@@ -9,6 +9,11 @@
 //
 // Avec -adresse-metriques (V0.5), un second serveur sert /metrics (Prometheus) sur son propre port, sans
 // mot de passe : dans le homelab, seul le réseau de Prometheus le joint (V0.6).
+//
+// Avec -copie-vers (V0.6), il ne lance rien : il écrit une copie cohérente de la base, puis s'arrête. C'est
+// ce qu'appelle la sauvegarde du homelab, pendant que l'app tourne :
+//
+//	candidatures -db /data/candidatures.db -copie-vers /data/sauvegarde.db
 package main
 
 import (
@@ -53,8 +58,12 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	adresse := options.String("adresse", "127.0.0.1:8080", "adresse et port où écouter")
 	dossier := options.String("fichiers", "", "dossier des pièces jointes (par défaut : « fichiers » à côté de la base)")
 	adresseMetriques := options.String("adresse-metriques", "", "adresse et port de la page /metrics (vide : pas de métriques)")
+	copie := options.String("copie-vers", "", "écrire une copie cohérente de la base dans ce fichier, puis s'arrêter (sauvegarde)")
 	if err := options.Parse(args); err != nil {
 		return err
+	}
+	if *copie != "" {
+		return copier(*chemin, *copie, sortie)
 	}
 	if *fichierMdp == "" {
 		return errors.New("il manque -mot-de-passe : le fichier qui contient le mot de passe")
@@ -128,6 +137,24 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 		}
 	}
 	fmt.Fprintln(sortie, "arrêt propre")
+	return nil
+}
+
+// copier écrit la copie de la base chemin dans vers. La base doit exister : sauvegarder une base qui
+// n'existe pas encore la créerait, vide, à sa place (une faute de frappe dans -db passerait inaperçue).
+func copier(chemin, vers string, sortie io.Writer) error {
+	if _, err := os.Stat(chemin); err != nil {
+		return fmt.Errorf("base %s : %w", chemin, err)
+	}
+	b, err := base.Ouvrir(chemin)
+	if err != nil {
+		return fmt.Errorf("base %s : %w", chemin, err)
+	}
+	defer b.Fermer()
+	if err := b.CopierVers(vers); err != nil {
+		return err
+	}
+	fmt.Fprintf(sortie, "copie de %s écrite dans %s (%s)\n", chemin, vers, resume(b))
 	return nil
 }
 

@@ -184,6 +184,12 @@ muter "police servie sans son type" internal/web/rendu.go '	".woff2": "font/woff
 M=./cmd/candidatures/
 muter "site non mesuré" cmd/candidatures/main.go '		site = m.Mesurer(site)' '		_ = m.Mesurer(site)' $M
 
+# V0.6 : la copie de sauvegarde.
+M=./internal/base/
+muter "copie par-dessus un fichier" internal/base/base.go '	if _, err := os.Stat(chemin); err == nil {' '	if _, err := os.Stat(chemin); err == nil && false {' $M
+M=./cmd/candidatures/
+muter "copie d'une base absente" cmd/candidatures/main.go '	if _, err := os.Stat(chemin); err != nil {' '	if _, err := os.Stat(chemin); err != nil && false {' $M
+
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"
 avant=$problemes
