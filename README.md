@@ -57,6 +57,17 @@ docker run --rm -v "$PWD":/src:ro -e GOCACHE=/tmp/c golang:1.27.4-trixie@sha256:
 
 Les contrastes de la planche et du CSS de l'app (WCAG AA, thèmes clair et sombre) : `python3 scripts/contraste.py`.
 
+Les tests de bout en bout (V1.0) : Playwright parcourt l'app dans un vrai navigateur, sur PC et sur téléphone, en sombre et en clair (se connecter, ajouter par le « + », envoyer, joindre un PDF et le retélécharger, exporter, supprimer, changer l'apparence). L'app tourne depuis son image, Playwright depuis la sienne, épinglée par digest :
+
+```sh
+docker build -t candidatures:test . && bash scripts/e2e.sh candidatures:test
+```
+
+## Dans le homelab : installation et sauvegarde
+L'app tourne dans mon [homelab](https://github.com/PiotrGc/homelab) (sa V1.2), qui décrit tout : le service durci dans `compose.yaml`, son secret, ses deux réseaux internes (le site avec Caddy, les métriques avec Prometheus), le site à part dans Caddy, et le relais `tailscale serve --https=8443` (une origine séparée, sur le tailnet seulement). La section 7 de son README en est la marche à suivre.
+
+La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app écrit elle-même une copie cohérente de sa base (`-copie-vers`, un `VACUUM INTO`), puis un conteneur jetable archive cette copie et les pièces jointes. `scripts/restaurer.sh` les remet.
+
 ## Organisation
 | Dossier | Rôle |
 |---|---|
@@ -68,6 +79,7 @@ Les contrastes de la planche et du CSS de l'app (WCAG AA, thèmes clair et sombr
 | `internal/web` | le site : routes, connexion, écrans (`gabarits/`), CSS et JS (`statique/`), tout embarqué dans le binaire |
 | `design/planche.html` | la planche de design validée (trois maquettes, sombre et clair) |
 | `scripts/` | contrastes, mutations, tests de l'image (`test-image.sh`) |
+| `e2e/` | les tests de bout en bout (Playwright, version exacte dans `package-lock.json`), lancés par `scripts/e2e.sh` |
 
 ## Choix
 - **Des jours, pas des instants** : une candidature est envoyée un jour, pas à une heure. « Envoi + 10 jours » ne peut donc pas glisser d'un jour en traversant un changement d'heure, et « aujourd'hui » se lit toujours à Paris, même dans un conteneur en UTC.
@@ -93,3 +105,11 @@ Les contrastes de la planche et du CSS de l'app (WCAG AA, thèmes clair et sombr
   - l'envoi est lu en flux, sans fichier temporaire (l'image `scratch` n'en a pas).
 - **Les données ne sont jamais enfermées** (V0.4) : `/export.json` garde chaque ligne telle qu'en base, et se restaure dans une app vide (tout ou rien, chaque ligne vérifiée par la base puis par les règles du code). `/export.csv` s'ouvre dans un tableur : point-virgule, BOM UTF-8, et les cellules qui commencent par `=`, `+`, `-` ou `@` sont neutralisées (injection de formule). Le contenu des pièces jointes n'est pas dans l'export : il est dans la sauvegarde du volume.
 - **Les réglages d'apparence** (V0.4) sont gardés en base et posés par le serveur sur `<html>` (`data-theme`, `data-accent`…) : aucun JavaScript, et chaque thème croisé avec chaque accent passe AA (`scripts/contraste.py`).
+
+## Limites connues
+- **Un seul utilisateur.** Le blocage après 5 mauvais mots de passe vaut pour tout le monde (voir plus haut).
+- **Les pièces jointes ne sont pas dans l'export JSON**, seulement leur liste : elles sont dans la sauvegarde du volume.
+- **Le CSV ne se réimporte pas** : il est fait pour être lu. Le JSON, lui, se restaure, dans une app vide.
+- **Safari n'est pas dans les tests automatiques** : WebKit refuse le cookie de session (`Secure`) en HTTP, même sur `localhost`. Le « téléphone » des tests est Chromium à la taille d'un iPhone ; le vrai Safari est testé à la main, par Tailscale (HTTPS).
+- **Le cookie de session est aussi envoyé aux autres ports du même hôte** (un port sépare les origines, pas les cookies) : dans le homelab, Caddy le retire avant serveur-http et Grafana.
+- **L'import d'un statut au-delà d'« envoyée »** date sa réponse du jour d'envoi : la note Obsidian n'a pas cette date.

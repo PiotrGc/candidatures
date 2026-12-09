@@ -7,3 +7,8 @@
 *.db-shm
 # Les pièces jointes d'un essai local (V0.2) : jamais dans le dépôt.
 fichiers/
+
+# Les tests de bout en bout (V1.0) : modules et résultats, jamais dans le dépôt.
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/

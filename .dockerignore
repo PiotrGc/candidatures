@@ -11,3 +11,4 @@ scripts
 *.db-wal
 *.db-shm
 fichiers
+e2e

@@ -1,6 +1,6 @@
 # Intégration continue de l'app Candidatures (V0.5), comme kv-go et serveur-http.
-#   - À chaque push et pull request : go vet, les tests avec -race, puis la construction de l'image Docker
-#     et ses tests (scripts/test-image.sh). Rien n'est publié.
+#   - À chaque push et pull request : go vet, les tests avec -race, puis la construction de l'image Docker,
+#     ses tests (scripts/test-image.sh) et les tests de bout en bout (scripts/e2e.sh). Rien n'est publié.
 #   - Sur un tag « v* » (ex. v0.5.0) : en plus, l'image est publiée sur GHCR, ghcr.io/piotrgc/candidatures,
 #     avec deux tags : la version et le commit (sha-abc1234).
 # Les actions sont épinglées par leur SHA de commit (un tag comme « v5 » peut être déplacé par quelqu'un
@@ -63,6 +63,9 @@ jobs:
 
       # 2. La tester pour de vrai : taille, nobody, lecture seule, site, /metrics, arrêt propre, volume.
       - run: bash scripts/test-image.sh candidatures:test
+      # 2 bis. Les tests de bout en bout (V1.0) : Playwright parcourt l'app de cette image, sur PC et sur
+      #    téléphone, en sombre et en clair.
+      - run: bash scripts/e2e.sh candidatures:test
 
       # 3. Seulement sur un tag v* : se connecter à GHCR et publier la même image.
       #    GITHUB_TOKEN est créé par GitHub pour ce job et expire avec lui : aucun secret à gérer.

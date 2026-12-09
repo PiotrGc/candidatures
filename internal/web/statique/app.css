@@ -433,23 +433,26 @@ dialog.feuille::backdrop { background: var(--voile); }
 @media (max-width: 899.98px) {
   .pc { display: none; }
   /* Sur téléphone, la barre du haut n'est pas en verre : seuls ses morceaux fixés en bas le sont. */
-  .barre { position: relative; padding: max(20px, env(safe-area-inset-top)) 64px 0 20px; }
+  /* En haut à droite : « + » (ajouter) puis la roue (Réglages). V1.0 : le « + » était collé à la barre du
+     bas, à côté des onglets ; Piotr ne le trouvait pas intuitif. Il est maintenant où les apps d'Apple le
+     mettent (Rappels, Contacts), et la barre du bas ne porte plus que les onglets. */
+  .barre { position: relative; padding: max(20px, env(safe-area-inset-top)) 112px 0 20px; }
   .lien-reglages { position: absolute; top: calc(max(20px, env(safe-area-inset-top)) + 4px); right: 12px; }
+  .ajouter {
+    position: absolute; top: calc(max(20px, env(safe-area-inset-top)) + 4px); right: 60px;
+    width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%;
+  }
+  .ajouter svg { width: 22px; height: 22px; }
+  .ajouter span { display: none; }
   .nom { font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; margin: 8px 0 16px; }
   .recherche input, .champ input:not([type="radio"]), .champ textarea { font-size: 17px; } /* 16 px et plus : iOS ne zoome pas */
   .recherche input { min-height: 44px; }
   .onglets {
-    position: fixed; z-index: 5; left: 16px; right: 84px; bottom: max(20px, env(safe-area-inset-bottom));
+    position: fixed; z-index: 5; left: 16px; right: 16px; bottom: max(20px, env(safe-area-inset-bottom));
     height: 64px; padding: 4px 6px; border-radius: 32px;
   }
   .onglets a { flex: 1; min-height: 54px; border-radius: 26px; }
   .types a { flex: 1 1 auto; padding: 0 6px; min-height: 40px; }
-  .ajouter {
-    position: fixed; z-index: 5; right: 16px; bottom: max(22px, calc(env(safe-area-inset-bottom) + 2px));
-    width: 56px; height: 56px; padding: 0; border-radius: 50%;
-  }
-  .ajouter svg { width: 24px; height: 24px; }
-  .ajouter span { display: none; }
   .contenu { padding: 16px 20px 120px; }
   .barre-fiche + .contenu { padding-top: 4px; padding-bottom: 48px; } /* pas de barre en bas sur la fiche */
   .resume { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } /* 2 ou 4 tuiles : 2 par ligne */
@@ -471,12 +474,12 @@ dialog.feuille::backdrop { background: var(--voile); }
   .tableau td.etat { grid-column: 2; grid-row: 1 / span 2; }
   .passages .quand { width: 100%; }
 }
-/* Très petits téléphones (320 px, iPhone SE 1re génération) : le bouton Ajouter rétrécit à 48 px pour que
-   les trois onglets tiennent sans toucher le bord de la barre. */
+/* Très petits téléphones (320 px, iPhone SE 1re génération) : le titre passe à 28 px, pour que
+   « Candidatures » tienne à gauche du « + » et de la roue. */
 @media (max-width: 359.98px) {
-  .onglets { right: 70px; padding: 4px; }
+  .nom { font-size: 28px; }
+  .onglets { padding: 4px; }
   .onglets a { font-size: 13px; letter-spacing: -0.01em; }
-  .ajouter { width: 48px; height: 48px; right: 14px; bottom: max(26px, calc(env(safe-area-inset-bottom) + 6px)); }
 }
 
 /* ---------- PC (900 px et plus) ----------

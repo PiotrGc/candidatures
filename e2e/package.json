@@ -1,0 +1,8 @@
+{
+  "name": "candidatures-e2e",
+  "private": true,
+  "description": "Tests de bout en bout de l'app (V1.0), lancés par scripts/e2e.sh. Seule dépendance : Playwright, version exacte.",
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}
