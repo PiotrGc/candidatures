@@ -160,7 +160,7 @@ muter "pièce sans fichier restaurée" $F '		if !fichierPresent(l.Fichier) {' '	
 muter "horodatage pas vérifié" $F 'time.Parse(time.RFC3339Nano, h); err != nil {' 'time.Parse(time.RFC3339Nano, h); err != nil && false {' $M
 muter "identifiant 0 restauré" $F 'return 0, nil, fmt.Errorf("candidature : identifiant %d invalide", l.ID)' '_ = l.ID' $M
 muter "historique incohérent restauré" $F '(len(h) == 0 || h[len(h)-1].Vers != cand.Statut)' '(len(h) == 0)' $M
-muter "autre version acceptée" $F 'e.Format != FormatExport || e.Version != VersionExport' 'e.Format != FormatExport' $M
+muter "autre version acceptée" $F '|| e.Version < 1 || e.Version > VersionExport ||' '|| e.Version < 1 ||' $M
 M=./internal/web/
 F=internal/web/reglages.go
 muter "valeur inconnue enregistrée" $F '	if !okM || !okT || !okA {' '	if !okM || !okT || (!okA && false) {' $M
@@ -168,7 +168,7 @@ muter "transparence toujours réduite" $F 'r.PostFormValue("transparence") == "r
 muter "formule CSV pas neutralisée" $F 'strings.ContainsRune("=+-@\t\r", rune(s[0]))' 'strings.ContainsRune("=", rune(s[0]))' $M
 muter "CSV sans BOM" $F '	tampon.WriteString("\uFEFF")' '' $M
 muter "thème inconnu en base gardé" $F '	r.Theme, _ = parmi(themes, r.Theme)' '' $M
-muter "restauration sans limite de 10 Mio" internal/web/serveur.go ' || r.URL.Path == "/reglages/restaurer")' ' || false)' $M
+muter "restauration sans limite de 10 Mio" internal/web/serveur.go ' || r.URL.Path == "/reglages/restaurer" ||' ' ||' $M
 muter "champs JSON inconnus acceptés" $F '	lecteur.DisallowUnknownFields()' '' $M
 muter "texte après l'objet JSON accepté" $F 'err != nil || lecteur.More()' 'err != nil' $M
 
@@ -212,7 +212,7 @@ muter "entreprise hors Île-de-France gardée" internal/pistes/api.go ' || !dans
 M=./internal/brouillons/
 F=internal/brouillons/brouillons.go
 muter "en-tête injecté par l'objet" $F 'if strings.ContainsAny(objet, "\r\n") || strings.ContainsAny(de+a, "\r\n") {' 'if false {' $M
-muter "dossier choisi sans \\Drafts" $F 'if !ok || !strings.Contains(strings.ToLower(attributs), `\drafts`) {' 'if !ok {' $M
+muter "dossier choisi sans \\Drafts" $F 'strings.ToLower(attributs), `\drafts`)' 'strings.ToLower(attributs), `\hasnochildren`)' $M
 muter "erreur de LOGIN recopiée" $F '		return errors.New("connexion IMAP refusée : vérifie l'"'"'adresse et le mot de passe d'"'"'application")' '		return fmt.Errorf("connexion IMAP refusée : vérifie l'"'"'adresse et le mot de passe d'"'"'application : %w", err)' $M
 M=./internal/base/
 muter "brouillon proposé deux fois" internal/base/pistes.go 'WHERE p.brouillon_le IS NULL AND c.statut = '"'"'a_envoyer'"'"' ORDER' 'WHERE c.statut = '"'"'a_envoyer'"'"' ORDER' $M
@@ -223,7 +223,7 @@ muter "plafond du jour ignoré" $F '	if restant <= 0 {' '	if restant < -99 {' $M
 muter "plus de brouillons que le plafond" $F 'PistesSansBrouillon(restant); err != nil {' 'PistesSansBrouillon(100); err != nil {' $M
 muter "brouillon sans modèle ni Gmail" $F '	if len(a.manque(m)) > 0 {' '	if len(a.manque(m)) > 99 {' $M
 muter "brouillon rangé deux fois" $F '		case !p.BrouillonLe.IsZero():' '		case false:' $M
-muter "site relu pour une entreprise connue" $F '		if !connue {' '		if true {' $M
+muter "site relu pour une entreprise connue" $F '		if !connue {' '		if !connue || true {' $M
 
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"

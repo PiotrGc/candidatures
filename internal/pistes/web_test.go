@@ -29,6 +29,14 @@ func TestAdresseInterdite(t *testing.T) {
 	}
 }
 
+// La règle de l'app : une adresse publique, sur le port 443 seulement.
+func TestAutorisee(t *testing.T) {
+	public := netip.MustParseAddr("1.1.1.1")
+	if !autorisee(public, "443") || autorisee(public, "8443") || autorisee(public, "80") || autorisee(netip.MustParseAddr("10.0.0.1"), "443") {
+		t.Error("règle des connexions fausse")
+	}
+}
+
 // essai : un serveur HTTPS local, et un navigateur qui fait confiance à son certificat. regle : quelles
 // connexions le navigateur accepte (nil : la règle de l'app, qui refuse 127.0.0.1).
 func essai(t *testing.T, h http.Handler, regle func(netip.Addr, string) bool) (*httptest.Server, *Navigateur) {
@@ -100,7 +108,14 @@ func TestLimitesDuNavigateur(t *testing.T) {
 	})
 	mux.HandleFunc("/image", func(w http.ResponseWriter, r *http.Request) { w.Header().Set("Content-Type", "image/png") })
 	mux.HandleFunc("/prive/x", func(w http.ResponseWriter, r *http.Request) { t.Error("robots.txt ignoré") })
-	mux.HandleFunc("/boucle", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/boucle", http.StatusFound) })
+	sauts := 0
+	mux.HandleFunc("/boucle", func(w http.ResponseWriter, r *http.Request) {
+		sauts++
+		http.Redirect(w, r, "/boucle", http.StatusFound)
+	})
+	mux.HandleFunc("/vers-http", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://"+r.Host+"/page", http.StatusFound) // même serveur, mais en clair
+	})
 	var srv *httptest.Server
 	srv = httptest.NewTLSServer(mux)
 	defer srv.Close()
@@ -119,8 +134,11 @@ func TestLimitesDuNavigateur(t *testing.T) {
 	if _, _, err := nav.Lire(ctx, srv.URL+"/prive/x"); !errors.Is(err, ErrRobots) {
 		t.Errorf("chemin interdit par robots.txt : %v", err)
 	}
-	if _, _, err := nav.Lire(ctx, srv.URL+"/boucle"); err == nil || !strings.Contains(err.Error(), "redirections") {
-		t.Errorf("redirections sans fin : %v", err)
+	if _, _, err := nav.Lire(ctx, srv.URL+"/vers-http"); !errors.Is(err, ErrAdresseInterdite) {
+		t.Errorf("redirection vers http : %v", err)
+	}
+	if _, _, err := nav.Lire(ctx, srv.URL+"/boucle"); err == nil || !strings.Contains(err.Error(), "plus de 3 redirections") || sauts != 4 {
+		t.Errorf("redirections sans fin : %v, %d requêtes (attendu 4 : la page et 3 redirections)", err, sauts)
 	}
 }
 

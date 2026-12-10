@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -51,7 +52,11 @@ var pagesFausses = map[string]string{
 	"https://orion-data.fr/":            `<h1>Orion Data</h1> contact@orion-data.fr`,
 }
 
+// lectures : le nombre de pages lues par le faux chercheur (une entreprise déjà connue n'en coûte aucune).
+var lectures atomic.Int64
+
 func (fauxChercheur) Lire(_ context.Context, adresse string) (string, *url.URL, error) {
+	lectures.Add(1)
 	html, ok := pagesFausses[adresse]
 	if !ok {
 		return "", nil, errors.New("introuvable")
@@ -148,8 +153,12 @@ func TestRecherche(t *testing.T) {
 	}
 	// La fiche montre la piste, et d'où vient l'adresse.
 	contient(t, "fiche", e.get(fmt.Sprintf("/candidatures/%d", cs[0].ID)), `id="piste"`, "Trouvée sur", "Préparer le brouillon Gmail")
-	// La même recherche, relancée : aucun doublon.
+	// La même recherche, relancée : aucun doublon, et aucun site relu pour les entreprises déjà connues.
+	avant := lectures.Load()
 	r = e.chercherEtAttendre("92", "1")
+	if relues := lectures.Load() - avant; relues > 8 { // seule « Sans Site » est réessayée (au plus 8 domaines)
+		t.Errorf("%d pages relues pour des entreprises déjà connues", relues)
+	}
 	contient(t, "seconde recherche", r, "0 piste(s) trouvée(s)", "4 déjà connue(s)")
 	if cs, _ := e.base.Lister(); len(cs) != 4 {
 		t.Errorf("%d candidatures après la seconde recherche", len(cs))
