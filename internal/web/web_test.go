@@ -40,7 +40,8 @@ type essai struct {
 func (e *essai) maintenant() time.Time   { e.mu.Lock(); defer e.mu.Unlock(); return e.instant }
 func (e *essai) avancer(d time.Duration) { e.mu.Lock(); e.instant = e.instant.Add(d); e.mu.Unlock() }
 
-func nouvelEssai(t *testing.T) *essai {
+// nouvelEssai : un site de test. regler : des changements de la configuration (V1.1 : le chercheur, Gmail).
+func nouvelEssai(t *testing.T, regler ...func(*Config)) *essai {
 	t.Helper()
 	// Un mot de passe tiré au hasard à chaque test : aucun secret, même factice, n'est écrit dans le dépôt.
 	racine := t.TempDir()
@@ -52,7 +53,11 @@ func nouvelEssai(t *testing.T) *essai {
 	}
 	b.Maintenant = e.maintenant
 	e.base = b
-	site, err := Nouveau(Config{Base: b, MotDePasse: e.mdp, Maintenant: e.maintenant, DossierPieces: e.dossier})
+	cfg := Config{Base: b, MotDePasse: e.mdp, Maintenant: e.maintenant, DossierPieces: e.dossier}
+	for _, r := range regler {
+		r(&cfg)
+	}
+	site, err := Nouveau(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

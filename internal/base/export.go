@@ -19,10 +19,11 @@ import (
 )
 
 // FormatExport et VersionExport : la signature d'un export. Une restauration refuse tout autre fichier.
-// La version change si le format change un jour (un champ renommé, par exemple).
+// La version change quand le format change : 2 depuis la V1.1 (les pistes). Une restauration accepte aussi
+// la version 1, qui n'a pas de pistes.
 const (
 	FormatExport  = "candidatures"
-	VersionExport = 1
+	VersionExport = 2
 )
 
 // Export : toutes les données. Un *string vaut null en JSON quand la colonne est NULL en base.
@@ -33,6 +34,16 @@ type Export struct {
 	Candidatures []LigneCandidature `json:"candidatures"`
 	Historique   []LigneHistorique  `json:"historique"`
 	Pieces       []LignePiece       `json:"pieces"`
+	Pistes       []LigneDePiste     `json:"pistes,omitempty"` // V1.1 (version 2)
+}
+
+// LigneDePiste : une ligne de la table pistes (V1.1).
+type LigneDePiste struct {
+	CandidatureID int64   `json:"candidature_id"`
+	Siren         string  `json:"siren"`
+	Adresse       string  `json:"adresse"`
+	Page          string  `json:"page"`
+	BrouillonLe   *string `json:"brouillon_le"`
 }
 
 // LigneCandidature : une ligne de la table candidatures.
@@ -79,7 +90,7 @@ type LignePiece struct {
 // sans écriture possible entre deux lectures.
 func (b *Base) Exporter() (Export, error) {
 	e := Export{Format: FormatExport, Version: VersionExport, ExporteLe: b.horodatage(),
-		Candidatures: []LigneCandidature{}, Historique: []LigneHistorique{}, Pieces: []LignePiece{}}
+		Candidatures: []LigneCandidature{}, Historique: []LigneHistorique{}, Pieces: []LignePiece{}, Pistes: []LigneDePiste{}}
 	tx, err := b.db.Begin()
 	if err != nil {
 		return e, err
@@ -113,6 +124,16 @@ func (b *Base) Exporter() (Export, error) {
 			e.Pieces = append(e.Pieces, l)
 			return err
 		})
+	if err != nil {
+		return e, err
+	}
+	err = lireLignes(tx, `SELECT candidature_id, siren, adresse, page, brouillon_le FROM pistes ORDER BY candidature_id`,
+		func(s scanneur) error {
+			var l LigneDePiste
+			err := s.Scan(&l.CandidatureID, &l.Siren, &l.Adresse, &l.Page, &l.BrouillonLe)
+			e.Pistes = append(e.Pistes, l)
+			return err
+		})
 	return e, err
 }
 
@@ -133,7 +154,7 @@ func lireLignes(tx *sql.Tx, requete string, lire func(scanneur) error) error {
 
 // Les refus d'une restauration.
 var (
-	ErrPasUnExport = errors.New("ce fichier n'est pas un export de l'app Candidatures (version 1)")
+	ErrPasUnExport = errors.New("ce fichier n'est pas un export de l'app Candidatures (version 1 ou 2)")
 	ErrBaseNonVide = errors.New("l'app contient déjà des candidatures : une restauration ne se fait que dans une app vide")
 )
 
@@ -146,7 +167,7 @@ var (
 // restaurée (elle mènerait à un téléchargement impossible). Rend le nombre de candidatures restaurées et
 // les noms des pièces laissées de côté, pour que Piotr sache lesquelles joindre de nouveau.
 func (b *Base) Restaurer(e Export, fichierPresent func(fichier string) bool) (candidatures int, piecesSansFichier []string, err error) {
-	if e.Format != FormatExport || e.Version != VersionExport {
+	if e.Format != FormatExport || e.Version < 1 || e.Version > VersionExport || (e.Version == 1 && len(e.Pistes) > 0) {
 		return 0, nil, ErrPasUnExport
 	}
 	tx, err := b.db.Begin()
@@ -203,6 +224,21 @@ func (b *Base) Restaurer(e Export, fichierPresent func(fichier string) bool) (ca
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, l.ID, l.CandidatureID, l.Sorte, l.Nom, l.Fichier, l.Type, l.Taille,
 			l.CreeLe); err != nil {
 			return 0, nil, fmt.Errorf("pièce n°%d : %w", l.ID, err)
+		}
+	}
+	for _, l := range e.Pistes {
+		if l.CandidatureID < 1 {
+			return 0, nil, fmt.Errorf("piste : candidature %d invalide", l.CandidatureID)
+		}
+		if l.BrouillonLe != nil {
+			if _, err := c.LireJour(*l.BrouillonLe); err != nil {
+				return 0, nil, fmt.Errorf("piste de la candidature n°%d : %w", l.CandidatureID, err)
+			}
+		}
+		// Les CHECK de la table vérifient le SIREN (9 chiffres), l'adresse et la page (https).
+		if _, err := tx.Exec(`INSERT INTO pistes (candidature_id, siren, adresse, page, brouillon_le) VALUES (?, ?, ?, ?, ?)`,
+			l.CandidatureID, l.Siren, l.Adresse, l.Page, l.BrouillonLe); err != nil {
+			return 0, nil, fmt.Errorf("piste de la candidature n°%d : %w", l.CandidatureID, err)
 		}
 	}
 	// L'historique de chaque candidature, relu comme l'app le lit : il existe, et son dernier passage mène à

@@ -1,0 +1,48 @@
+{{/*
+  Chercher des entreprises (V1.1) : lancer une recherche (un département d'Île-de-France, une page de 25
+  entreprises de l'API officielle), voir où elle en est, puis préparer les brouillons Gmail des pistes, au
+  plus le plafond du jour. Reçoit une pagePistes (pistes.go).
+*/}}{{define "contenu"}}
+<header class="barre verre">
+  <h1 class="nom">Chercher</h1>
+  {{template "onglets" "candidatures"}}
+</header>
+
+<main class="contenu etroit">
+  {{if .Annonce}}<p class="resultat" role="status">{{.Annonce}}</p>{{end}}
+
+  <section class="bloc" aria-labelledby="t-recherche">
+    <h2 id="t-recherche">Chercher des entreprises</h2>
+    <p class="second">Des entreprises du numérique d'Île-de-France (3 salariés et plus), prises dans l'annuaire officiel des entreprises. Pour chacune, l'app cherche son site puis une adresse de recrutement ou de contact, jamais celle d'une personne. Celles qui refusent la prospection sont écartées. Chaque piste arrive dans tes candidatures, « à envoyer ».</p>
+    {{with .Recherche}}{{if .EnCours}}
+    <p class="resultat" role="status">Recherche en cours ({{.Departement}}, page {{.Page}}) : {{.Vues}} entreprise(s) vue(s), {{.Trouvees}} piste(s) trouvée(s). L'app lit les sites lentement, poliment : compte quelques minutes. <a href="/pistes">Recharger</a></p>
+    {{else if .Departement}}
+    <p class="resultat" role="status">Dernière recherche ({{.Departement}}, page {{.Page}}{{if .Pages}} sur {{.Pages}}{{end}}) : {{.Trouvees}} piste(s) trouvée(s), {{.SansAdresse}} sans site ni adresse utilisable, {{.Connues}} déjà connue(s).{{if .Erreur}} {{.Erreur}}{{end}}</p>
+    {{end}}{{end}}
+    <form method="post" action="/pistes" class="formulaire-recherche">
+      <fieldset class="champ"><legend>Département</legend>
+        <div class="segments">{{range .Departements}}
+          <label><input type="radio" name="departement" value="{{.Valeur}}"{{if .Coche}} checked{{end}}><span>{{.Libelle}}</span></label>{{end}}
+        </div>
+      </fieldset>
+      <label class="champ"><span>Page de résultats (25 entreprises par page)</span>
+        <input name="page" type="number" min="1" max="400" value="{{.Page}}" required></label>
+      <button type="submit" class="bouton plein"{{if .Recherche.EnCours}} disabled{{end}}>Chercher</button>
+    </form>
+  </section>
+
+  <section class="bloc" id="brouillons" aria-labelledby="t-brouillons">
+    <h2 id="t-brouillons">Brouillons Gmail</h2>
+    <p>{{.SansBrouillon}} piste(s) en attente de brouillon. Aujourd'hui : {{.DuJour}} brouillon(s) sur {{.Plafond}} au plus.</p>
+    {{if .Manque}}
+    <p class="second">Pour préparer des brouillons, il manque :</p>
+    <ul>{{range .Manque}}<li>{{.}}</li>{{end}}</ul>
+    {{else}}
+    <form method="post" action="/pistes/brouillons">
+      <button class="bouton plein"{{if or (eq .Restant 0) (eq .SansBrouillon 0)}} disabled{{end}}>Préparer {{if lt .Restant .SansBrouillon}}{{.Restant}}{{else}}{{.SansBrouillon}}{{end}} brouillon(s)</button>
+    </form>
+    {{end}}
+    <p class="second">L'app n'envoie jamais de mail. Elle range chaque brouillon (ton modèle et ton CV) dans Gmail : relis-le, ajoute un mot sur l'entreprise si tu veux, envoie-le, puis marque la candidature « Envoyée » ; la relance à J+10 suit.</p>
+  </section>
+</main>
+{{end}}

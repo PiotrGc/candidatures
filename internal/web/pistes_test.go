@@ -1,0 +1,275 @@
+// Tests de passage de la V1.1, de bout en bout, sans réseau (un faux chercheur, un faux dépôt Gmail) :
+//   - une recherche crée des pistes « à envoyer », avec une adresse générique, sans doublon ;
+//   - avec le plafond à 3 : 3 brouillons, le 4e refusé ; le lendemain, on repart ; rien n'est jamais envoyé ;
+//   - le modèle et le CV se règlent dans l'app ; il faut un vrai PDF ;
+//   - sans Gmail, sans modèle ou sans CV : aucun brouillon, et la page dit ce qui manque.
+//
+// Toutes les entreprises et adresses sont fictives.
+package web
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"net/mail"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/PiotrGc/candidatures/internal/brouillons"
+	c "github.com/PiotrGc/candidatures/internal/candidature"
+	"github.com/PiotrGc/candidatures/internal/pistes"
+)
+
+// fauxChercheur : cinq entreprises, dont une sans site ; leurs pages écrites à la main.
+type fauxChercheur struct{}
+
+func (fauxChercheur) Entreprises(_ context.Context, dep string, page int) ([]pistes.Entreprise, int, error) {
+	if dep != "92" {
+		return nil, 0, errors.New("département inattendu")
+	}
+	return []pistes.Entreprise{
+		{Siren: "100000001", Nom: "Atelier Nord", Ville: "Boulogne"},
+		{Siren: "100000002", Nom: "Kestrel", Ville: "Nanterre"},
+		{Siren: "100000003", Nom: "Lumen Studio", Ville: "Puteaux"},
+		{Siren: "100000004", Nom: "Sans Site", Ville: "Sèvres"},
+		{Siren: "100000005", Nom: "Orion Data", Ville: "Clichy"},
+	}, 7, nil
+}
+
+var pagesFausses = map[string]string{
+	"https://atelier-nord.fr/":          `<h1>Atelier Nord</h1><a href="/carrieres">Carrières</a> contact@atelier-nord.fr`,
+	"https://atelier-nord.fr/carrieres": `Écrivez à recrutement@atelier-nord.fr`,
+	"https://kestrel.fr/":               `<h1>Kestrel</h1> jean.dupont@kestrel.fr ; contact@kestrel.fr`,
+	"https://lumen-studio.fr/":          `<h1>Lumen Studio</h1> rh@lumen-studio.fr`,
+	"https://orion-data.fr/":            `<h1>Orion Data</h1> contact@orion-data.fr`,
+}
+
+func (fauxChercheur) Lire(_ context.Context, adresse string) (string, *url.URL, error) {
+	html, ok := pagesFausses[adresse]
+	if !ok {
+		return "", nil, errors.New("introuvable")
+	}
+	u, _ := url.Parse(adresse)
+	return html, u, nil
+}
+
+// fauxGmail : un dépôt qui note les brouillons au lieu de les ranger.
+type fauxGmail struct {
+	mu       sync.Mutex
+	messages []*mail.Message
+}
+
+func (f *fauxGmail) deposer(_ context.Context, _ brouillons.Compte, msg []byte) error {
+	m, err := mail.ReadMessage(bytes.NewReader(msg))
+	if err != nil {
+		return err
+	}
+	f.mu.Lock()
+	f.messages = append(f.messages, m)
+	f.mu.Unlock()
+	return nil
+}
+
+func avecPistes(g *fauxGmail, gmail bool) func(*Config) {
+	return func(cfg *Config) {
+		cfg.Chercheur = fauxChercheur{}
+		cfg.Deposer = g.deposer
+		if gmail {
+			cfg.Gmail = brouillons.Compte{Serveur: "imap.example:993", Adresse: "piotr.test@gmail.com", MotDePasse: "abcdabcdabcdabcd"}
+		}
+	}
+}
+
+// chercherEtAttendre lance une recherche et attend sa fin (au plus 5 s).
+func (e *essai) chercherEtAttendre(dep, page string) reponse {
+	e.t.Helper()
+	attendre(e.t, "POST /pistes", e.post("/pistes", url.Values{"departement": {dep}, "page": {page}}), http.StatusSeeOther, "/pistes")
+	for debut := time.Now(); time.Since(debut) < 5*time.Second; time.Sleep(20 * time.Millisecond) {
+		if r := e.get("/pistes"); !strings.Contains(r.corps, "Recherche en cours") {
+			return r
+		}
+	}
+	e.t.Fatal("la recherche ne finit pas")
+	return reponse{}
+}
+
+// envoyerFichierA : un fichier envoyé comme un formulaire multipart (le champ « fichier »).
+func (e *essai) envoyerFichierA(chemin, nom string, contenu []byte) reponse {
+	e.t.Helper()
+	var corps bytes.Buffer
+	m := multipart.NewWriter(&corps)
+	f, _ := m.CreateFormFile("fichier", nom)
+	f.Write(contenu)
+	m.Close()
+	req, _ := http.NewRequest("POST", e.srv.URL+chemin, &corps)
+	req.Header.Set("Content-Type", m.FormDataContentType())
+	return e.envoyer(req)
+}
+
+var cvFictif = []byte("%PDF-1.7\n% CV fictif de test\n%%EOF\n")
+
+func (e *essai) reglerModele(plafond string) {
+	e.t.Helper()
+	attendre(e.t, "modèle", e.post("/reglages/modele", url.Values{"objet": {"Candidature en alternance – {entreprise}"},
+		"corps": {"Bonjour,\r\n\r\nJe serais ravi de la faire chez {entreprise}.\r\n\r\nPiotr"}, "plafond": {plafond}}), http.StatusSeeOther, "/reglages#modele")
+	attendre(e.t, "CV", e.envoyerFichierA("/reglages/cv", "CV Piotr.pdf", cvFictif), http.StatusSeeOther, "/reglages#modele")
+}
+
+func TestRecherche(t *testing.T) {
+	e := nouvelEssai(t, avecPistes(&fauxGmail{}, true))
+	e.connecter()
+	r := e.chercherEtAttendre("92", "1")
+	contient(t, "fin de la recherche", r, "4 piste(s) trouvée(s), 1 sans site ni adresse utilisable, 0 déjà connue(s)")
+	cs, _ := e.base.Lister()
+	adresses := map[string]string{}
+	for _, cand := range cs {
+		p, ok, _ := e.base.PisteDe(cand.ID)
+		if !ok || cand.Statut != c.AEnvoyer || cand.Type != c.Alternance || cand.Source != "Recherche d'entreprises" {
+			t.Errorf("candidature %+v (piste %v)", cand, ok)
+		}
+		adresses[cand.Entreprise] = p.Adresse
+	}
+	attendu := map[string]string{"Atelier Nord": "recrutement@atelier-nord.fr", "Kestrel": "contact@kestrel.fr",
+		"Lumen Studio": "rh@lumen-studio.fr", "Orion Data": "contact@orion-data.fr"}
+	if fmt.Sprint(adresses) != fmt.Sprint(attendu) {
+		t.Errorf("pistes : %v, attendu %v", adresses, attendu)
+	}
+	// La fiche montre la piste, et d'où vient l'adresse.
+	contient(t, "fiche", e.get(fmt.Sprintf("/candidatures/%d", cs[0].ID)), `id="piste"`, "Trouvée sur", "Préparer le brouillon Gmail")
+	// La même recherche, relancée : aucun doublon.
+	r = e.chercherEtAttendre("92", "1")
+	contient(t, "seconde recherche", r, "0 piste(s) trouvée(s)", "4 déjà connue(s)")
+	if cs, _ := e.base.Lister(); len(cs) != 4 {
+		t.Errorf("%d candidatures après la seconde recherche", len(cs))
+	}
+	// La page suivante est proposée ensuite.
+	contient(t, "page suivante", e.get("/pistes"), `name="page" type="number" min="1" max="400" value="2"`)
+	// Un département hors d'Île-de-France : refusé.
+	if r := e.post("/pistes", url.Values{"departement": {"69"}, "page": {"1"}}); r.statut != http.StatusBadRequest {
+		t.Errorf("département 69 : %d", r.statut)
+	}
+}
+
+func TestBrouillonsEtPlafond(t *testing.T) {
+	g := &fauxGmail{}
+	e := nouvelEssai(t, avecPistes(g, true))
+	e.connecter()
+	e.chercherEtAttendre("92", "1")
+	e.reglerModele("3")
+	contient(t, "page des pistes", e.get("/pistes"), "4 piste(s) en attente de brouillon", "0 brouillon(s) sur 3", "Préparer 3 brouillon(s)")
+
+	attendre(t, "brouillons", e.post("/pistes/brouillons", nil), http.StatusSeeOther, "/pistes")
+	contient(t, "annonce", e.get("/pistes"), "3 brouillon(s) rangé(s) dans Gmail")
+	if len(g.messages) != 3 {
+		t.Fatalf("%d brouillons, attendu 3", len(g.messages))
+	}
+	for _, m := range g.messages {
+		objet, _ := new(mime.WordDecoder).DecodeHeader(m.Header.Get("Subject"))
+		if m.Header.Get("From") != "piotr.test@gmail.com" || !strings.HasPrefix(objet, "Candidature en alternance – ") ||
+			strings.Contains(objet, "{entreprise}") {
+			t.Errorf("brouillon : %v (objet %q)", m.Header, objet)
+		}
+	}
+	// Le 4e : plafond atteint, rien de déposé, même depuis la fiche.
+	attendre(t, "brouillons, encore", e.post("/pistes/brouillons", nil), http.StatusSeeOther, "/pistes")
+	contient(t, "plafond", e.get("/pistes"), "Le plafond de brouillons du jour est atteint")
+	reste, _ := e.base.PistesSansBrouillon(10)
+	if len(reste) != 1 {
+		t.Fatalf("pistes sans brouillon : %+v", reste)
+	}
+	fiche := fmt.Sprintf("/candidatures/%d", reste[0].CandidatureID)
+	if r := e.post(fiche+"/brouillon", nil); r.statut != http.StatusUnprocessableEntity || !strings.Contains(r.corps, "plafond") {
+		t.Errorf("brouillon depuis la fiche, plafond atteint : %d", r.statut)
+	}
+	if len(g.messages) != 3 {
+		t.Errorf("%d brouillons après le plafond", len(g.messages))
+	}
+	// Le lendemain, le plafond repart : le dernier part depuis sa fiche.
+	e.avancer(24 * time.Hour)
+	attendre(t, "le lendemain", e.post(fiche+"/brouillon", nil), http.StatusSeeOther, fiche+"#piste")
+	contient(t, "fiche", e.get(fiche), "Rangé dans Gmail le")
+	// Une seconde fois : refusé, il est déjà dans Gmail.
+	if r := e.post(fiche+"/brouillon", nil); !strings.Contains(r.corps, "déjà dans Gmail") {
+		t.Errorf("deuxième brouillon de la même piste : %d", r.statut)
+	}
+	if len(g.messages) != 4 {
+		t.Errorf("%d brouillons, attendu 4", len(g.messages))
+	}
+	// Préparer un brouillon ne change pas le statut : c'est Piotr qui marque « envoyée », après l'envoi.
+	if cand, _ := e.base.Obtenir(reste[0].CandidatureID); cand.Statut != c.AEnvoyer {
+		t.Errorf("préparer un brouillon a changé le statut : %s", cand.Statut)
+	}
+}
+
+func TestBrouillonsIncomplets(t *testing.T) {
+	g := &fauxGmail{}
+	e := nouvelEssai(t, avecPistes(g, false)) // pas de Gmail
+	e.connecter()
+	e.chercherEtAttendre("92", "1")
+	r := e.get("/pistes")
+	contient(t, "ce qui manque", r, "l&#39;adresse Gmail", "le modèle de mail", "ton CV en PDF")
+	absent(t, "ce qui manque", r, `action="/pistes/brouillons"`)
+	e.post("/pistes/brouillons", nil)
+	contient(t, "refus", e.get("/pistes"), "Il manque le modèle de mail")
+	if len(g.messages) != 0 {
+		t.Errorf("%d brouillons sans configuration", len(g.messages))
+	}
+}
+
+func TestModeleRefuse(t *testing.T) {
+	e := nouvelEssai(t)
+	e.connecter()
+	for nom, champs := range map[string]url.Values{
+		"plafond 0":          {"objet": {"o"}, "corps": {"c"}, "plafond": {"0"}},
+		"plafond 31":         {"objet": {"o"}, "corps": {"c"}, "plafond": {"31"}},
+		"plafond illisible":  {"objet": {"o"}, "corps": {"c"}, "plafond": {"vingt"}},
+		"objet sur 2 lignes": {"objet": {"o\r\nBcc: x@y.fr"}, "corps": {"c"}, "plafond": {"20"}},
+		"corps trop long":    {"objet": {"o"}, "corps": {strings.Repeat("a", 5001)}, "plafond": {"20"}},
+	} {
+		if r := e.post("/reglages/modele", champs); r.statut != http.StatusUnprocessableEntity {
+			t.Errorf("%s : %d", nom, r.statut)
+		}
+	}
+	// Le CV : un vrai PDF seulement.
+	for nom, contenu := range map[string][]byte{"cv.pdf": []byte("MZ pas un pdf"), "cv.docx": []byte("PK\x03\x04")} {
+		if r := e.envoyerFichierA("/reglages/cv", nom, contenu); r.statut != http.StatusUnprocessableEntity {
+			t.Errorf("CV %s : %d", nom, r.statut)
+		}
+	}
+	if m, _ := e.base.LireModele(); m.Objet != "" || m.CVFichier != "" {
+		t.Errorf("modèle changé par un refus : %+v", m)
+	}
+	// Un nouveau CV remplace l'ancien, et l'ancien fichier est effacé.
+	e.envoyerFichierA("/reglages/cv", "cv1.pdf", cvFictif)
+	e.envoyerFichierA("/reglages/cv", "cv2.pdf", cvFictif)
+	if len(e.ranges()) != 1 {
+		t.Errorf("fichiers rangés : %v", e.ranges())
+	}
+	contient(t, "réglages", e.get("/reglages"), "CV actuel : cv2.pdf")
+}
+
+func TestPistesSansConnexionNiAutreOrigine(t *testing.T) {
+	g := &fauxGmail{}
+	e := nouvelEssai(t, avecPistes(g, true))
+	attendre(t, "GET /pistes", e.get("/pistes"), http.StatusSeeOther, "/connexion")
+	for _, chemin := range []string{"/pistes", "/pistes/brouillons", "/reglages/modele", "/candidatures/1/brouillon"} {
+		attendre(t, "POST "+chemin, e.post(chemin, url.Values{"departement": {"92"}, "page": {"1"}}), http.StatusSeeOther, "/connexion")
+	}
+	e.connecter()
+	autre := []string{"Origin", "https://pirate.example", "Sec-Fetch-Site", "cross-site"}
+	for _, chemin := range []string{"/pistes", "/pistes/brouillons", "/reglages/modele"} {
+		if r := e.post(chemin, url.Values{"departement": {"92"}, "page": {"1"}}, autre...); r.statut != http.StatusForbidden {
+			t.Errorf("POST %s depuis une autre origine : %d", chemin, r.statut)
+		}
+	}
+	if cs, _ := e.base.Lister(); len(cs) != 0 || len(g.messages) != 0 {
+		t.Errorf("écrit sans droit : %d candidatures, %d brouillons", len(cs), len(g.messages))
+	}
+}

@@ -45,6 +45,25 @@
     {{if .Notes}}<h3>Notes</h3><p class="notes">{{.Notes}}</p>{{end}}
   </section>
 
+  {{with .Piste}}
+  <section class="bloc" id="piste" aria-labelledby="t-piste">
+    <h2 id="t-piste">Piste trouvée</h2>
+    {{if $.ErreurPiste}}<p class="erreur" role="alert">{{$.ErreurPiste}}</p>{{end}}
+    <dl class="details">
+      <div><dt>Adresse</dt><dd>{{.Adresse}}</dd></div>
+      <div><dt>Trouvée sur</dt><dd><a href="{{.Page}}" target="_blank" rel="noopener noreferrer">{{.Page}}<span class="cache"> (nouvel onglet)</span></a></dd></div>
+      <div><dt>SIREN</dt><dd>{{.Siren}}</dd></div>
+      <div><dt>Brouillon</dt><dd>{{if .BrouillonLe}}Rangé dans Gmail le {{.BrouillonLe}}{{else}}Pas encore{{end}}</dd></div>
+    </dl>
+    {{if .APreparer}}
+    <form method="post" action="/candidatures/{{$.ID}}/brouillon">
+      <button class="bouton second-plan">Préparer le brouillon Gmail</button>
+    </form>
+    <p class="second">L'app range le mail dans tes Brouillons Gmail, sans l'envoyer. Relis-le, envoie-le depuis Gmail, puis marque cette candidature « Envoyée ».</p>
+    {{end}}
+  </section>
+  {{end}}
+
   <section class="bloc" id="pieces" aria-labelledby="t-pieces">
     <h2 id="t-pieces">Pièces jointes</h2>
     {{if .ErreurPiece}}<p class="erreur" role="alert">{{.ErreurPiece}}</p>{{end}}

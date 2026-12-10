@@ -7,15 +7,19 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"html/template"
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PiotrGc/candidatures/internal/base"
+	"github.com/PiotrGc/candidatures/internal/brouillons"
 	"github.com/PiotrGc/candidatures/internal/pieces"
+	"github.com/PiotrGc/candidatures/internal/pistes"
 )
 
 // Config : ce dont le site a besoin pour démarrer.
@@ -25,6 +29,12 @@ type Config struct {
 	Maintenant func() time.Time // l'horloge ; nil = time.Now. Les tests la remplacent pour avancer le temps.
 	// DossierPieces : le dossier des pièces jointes (V0.2), créé s'il n'existe pas. Obligatoire.
 	DossierPieces string
+	// Chercheur : la recherche d'entreprises (V1.1). nil : pistes.NouveauNavigateur(), le vrai, prudent.
+	Chercheur Chercheur
+	// Gmail : le compte où ranger les brouillons (V1.1). Adresse vide : pas de brouillons possibles.
+	Gmail brouillons.Compte
+	// Deposer : nil en vrai (brouillons.Deposer, par IMAP) ; un faux dans les tests.
+	Deposer func(context.Context, brouillons.Compte, []byte) error
 }
 
 // App : l'état du site. Une seule par programme.
@@ -36,6 +46,13 @@ type App struct {
 	pages      map[string]*template.Template
 	statiques  map[string]fichierStatique
 	pieces     pieces.Dossier // où sont rangés les fichiers des pièces jointes
+	// V1.1 : la recherche d'entreprises et les brouillons Gmail (pistes.go).
+	chercheur    Chercheur
+	gmail        brouillons.Compte
+	deposer      func(context.Context, brouillons.Compte, []byte) error
+	recherche    recherche
+	brouillonsMu sync.Mutex
+	attente      sync.WaitGroup // les recherches en arrière-plan (les tests attendent leur fin)
 }
 
 // tailleMaxRequete : 256 Kio au plus par requête. Le plus gros formulaire est celui d'une candidature, avec
@@ -75,6 +92,13 @@ func Nouveau(cfg Config) (http.Handler, error) {
 	a := &App{
 		base: cfg.Base, empreinte: empreinteMotDePasse(cfg.MotDePasse), maintenant: cfg.Maintenant,
 		limiteur: &Limiteur{}, pages: pages, statiques: statiques, pieces: dossier,
+		chercheur: cfg.Chercheur, gmail: cfg.Gmail, deposer: cfg.Deposer,
+	}
+	if a.chercheur == nil {
+		a.chercheur = pistes.NouveauNavigateur()
+	}
+	if a.deposer == nil {
+		a.deposer = brouillons.Deposer
 	}
 	if a.maintenant == nil {
 		a.maintenant = time.Now
@@ -105,6 +129,12 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /reglages", a.prive(a.enregistrerReglages))
 	mux.Handle("POST /reglages/restaurer", a.prive(a.restaurer))
 	mux.Handle("GET /export.json", a.prive(a.exporterJSON))
+	mux.Handle("POST /reglages/modele", a.prive(a.enregistrerModele))
+	mux.Handle("POST /reglages/cv", a.prive(a.envoyerCV))
+	mux.Handle("GET /pistes", a.prive(a.pageDesPistes))
+	mux.Handle("POST /pistes", a.prive(a.lancerRecherche))
+	mux.Handle("POST /pistes/brouillons", a.prive(a.preparerBrouillons))
+	mux.Handle("POST /candidatures/{id}/brouillon", a.prive(a.brouillonDe))
 	mux.Handle("GET /export.csv", a.prive(a.exporterCSV))
 	mux.Handle("GET /candidatures", a.prive(a.liste))
 	mux.Handle("POST /candidatures", a.prive(a.creer))
@@ -167,7 +197,7 @@ func entetesDeSecurite(suivant http.Handler) http.Handler {
 func limiterTaille(suivant http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limite := int64(tailleMaxRequete)
-		if r.Method == http.MethodPost && (strings.HasSuffix(r.URL.Path, "/pieces") || r.URL.Path == "/reglages/restaurer") {
+		if r.Method == http.MethodPost && (strings.HasSuffix(r.URL.Path, "/pieces") || r.URL.Path == "/reglages/restaurer" || r.URL.Path == "/reglages/cv") {
 			limite = tailleMaxEnvoi
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limite)

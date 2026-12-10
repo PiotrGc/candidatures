@@ -67,12 +67,20 @@ type pageReglages struct {
 	Modes, Themes, Accents      []choix
 	TransparenceReduite         bool
 	Message, ErreurRestauration string
+	// Le modèle de mail (V1.1) : son texte, le plafond, le nom du CV, l'adresse Gmail (affichée seulement).
+	Modele       base.Modele
+	GmailAdresse string
+	ErreurModele string
 }
 
 func (a *App) donneesReglages() pageReglages {
 	r := a.apparence()
+	m, err := a.base.LireModele()
+	if err != nil {
+		log.Printf("lecture du modèle de mail : %v", err)
+	}
 	return pageReglages{Titre: "Réglages", Modes: cocher(modes, r.Mode), Themes: cocher(themes, r.Theme),
-		Accents: cocher(accents, r.Accent), TransparenceReduite: r.TransparenceReduite}
+		Accents: cocher(accents, r.Accent), TransparenceReduite: r.TransparenceReduite, Modele: m, GmailAdresse: a.gmail.Adresse}
 }
 
 // pageDesReglages : GET /reglages.

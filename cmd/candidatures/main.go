@@ -28,10 +28,12 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/PiotrGc/candidatures/internal/base"
+	"github.com/PiotrGc/candidatures/internal/brouillons"
 	"github.com/PiotrGc/candidatures/internal/candidature"
 	"github.com/PiotrGc/candidatures/internal/metriques"
 	"github.com/PiotrGc/candidatures/internal/web"
@@ -59,6 +61,9 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	dossier := options.String("fichiers", "", "dossier des pièces jointes (par défaut : « fichiers » à côté de la base)")
 	adresseMetriques := options.String("adresse-metriques", "", "adresse et port de la page /metrics (vide : pas de métriques)")
 	copie := options.String("copie-vers", "", "écrire une copie cohérente de la base dans ce fichier, puis s'arrêter (sauvegarde)")
+	gmailAdresse := options.String("gmail-adresse", "", "l'adresse Gmail dédiée où ranger les brouillons (V1.1 ; vide : pas de brouillons)")
+	gmailSecret := options.String("gmail-mot-de-passe", "", "fichier qui contient le mot de passe d'application de cette adresse (un secret Docker)")
+	imap := options.String("imap", "imap.gmail.com:993", "serveur IMAP des brouillons (TLS)")
 	if err := options.Parse(args); err != nil {
 		return err
 	}
@@ -81,7 +86,13 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	if *dossier == "" {
 		*dossier = filepath.Join(filepath.Dir(*chemin), "fichiers")
 	}
-	site, err := web.Nouveau(web.Config{Base: b, MotDePasse: mdp, DossierPieces: *dossier})
+	gmail := brouillons.Compte{Serveur: *imap, Adresse: *gmailAdresse}
+	if *gmailAdresse != "" {
+		if gmail.MotDePasse, err = lireSecretGmail(*gmailSecret); err != nil {
+			return err
+		}
+	}
+	site, err := web.Nouveau(web.Config{Base: b, MotDePasse: mdp, DossierPieces: *dossier, Gmail: gmail})
 	if err != nil {
 		return err
 	}
@@ -138,6 +149,23 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	}
 	fmt.Fprintln(sortie, "arrêt propre")
 	return nil
+}
+
+// lireSecretGmail lit le mot de passe d'application : 16 lettres, que Google affiche par groupes de 4 (les
+// espaces sont retirés). Jamais recopié dans une erreur.
+func lireSecretGmail(chemin string) (string, error) {
+	if chemin == "" {
+		return "", errors.New("il manque -gmail-mot-de-passe : le fichier du mot de passe d'application")
+	}
+	contenu, err := os.ReadFile(chemin)
+	if err != nil {
+		return "", fmt.Errorf("mot de passe d'application : %w", err)
+	}
+	mdp := strings.Join(strings.Fields(string(contenu)), "")
+	if len(mdp) < 12 || len(mdp) > 64 {
+		return "", errors.New("mot de passe d'application : il fait 16 caractères (sans les espaces)")
+	}
+	return mdp, nil
 }
 
 // copier écrit la copie de la base chemin dans vers. La base doit exister : sauvegarder une base qui

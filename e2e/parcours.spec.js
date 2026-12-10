@@ -77,7 +77,7 @@ test('changer l\'apparence, puis revenir au défaut', async ({ page }) => {
   await page.locator('input[name="theme"][value="sable"]').check();
   await page.locator('input[name="accent"][value="prune"]').check();
   await page.locator('input[name="transparence"]').check();
-  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-theme', 'sable');
   await expect(html).toHaveAttribute('data-accent', 'prune');
@@ -90,7 +90,7 @@ test('changer l\'apparence, puis revenir au défaut', async ({ page }) => {
   await page.locator('input[name="theme"][value="nuit"]').check();
   await page.locator('input[name="accent"][value="bleu"]').check();
   await page.locator('input[name="transparence"]').uncheck();
-  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(html).toHaveAttribute('data-theme', 'nuit');
   await expect(html).not.toHaveAttribute('data-transparence', 'reduite');
 });

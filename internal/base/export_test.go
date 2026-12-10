@@ -119,7 +119,7 @@ func TestRestaurerRefuse(t *testing.T) {
 	texte := func(s string) *string { return &s }
 	cas := map[string]func(e *Export){
 		"autre format":                 func(e *Export) { e.Format = "autre" },
-		"autre version":                func(e *Export) { e.Version = 2 },
+		"autre version":                func(e *Export) { e.Version = 3 },
 		"statut inconnu":               func(e *Export) { e.Candidatures[0].Statut = "perdue" },
 		"type inconnu":                 func(e *Export) { e.Candidatures[0].Type = "cdi" },
 		"entreprise vide":              func(e *Export) { e.Candidatures[0].Entreprise = " " },

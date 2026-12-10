@@ -37,6 +37,29 @@
     </section>
   </form>
 
+  <section class="bloc" id="modele" aria-labelledby="t-modele">
+    <h2 id="t-modele">Modèle de mail</h2>
+    {{if .ErreurModele}}<p class="erreur" role="alert">{{.ErreurModele}}</p>{{end}}
+    <p class="second">Pour les brouillons Gmail des pistes. <code>{entreprise}</code> est remplacé par le nom de l'entreprise. Ce texte reste dans l'app, jamais dans le code public. L'app n'envoie aucun mail : elle range des brouillons{{if .GmailAdresse}} dans {{.GmailAdresse}}{{end}}, que tu relis et envoies toi-même.</p>
+    <form method="post" action="/reglages/modele" class="formulaire-modele">
+      <label class="champ"><span>Objet</span>
+        <input name="objet" value="{{.Modele.Objet}}" maxlength="200" required></label>
+      <label class="champ"><span>Texte</span>
+        <textarea name="corps" rows="12" maxlength="5000" required>{{.Modele.Corps}}</textarea></label>
+      <label class="champ"><span>Brouillons par jour, au plus (20 à 30 pour une adresse neuve)</span>
+        <input name="plafond" type="number" min="1" max="30" value="{{.Modele.Plafond}}" required></label>
+      <button type="submit" class="bouton plein">Enregistrer le modèle</button>
+    </form>
+    <form class="joindre" method="post" action="/reglages/cv#modele" enctype="multipart/form-data">
+      <label class="depot">
+        <span class="cache">CV en PDF</span>
+        <input type="file" name="fichier" accept=".pdf,application/pdf" required data-taille-max="10485760">
+        <span class="second">{{if .Modele.CVNom}}CV actuel : {{.Modele.CVNom}}. Un nouveau le remplace.{{else}}Ton CV, en PDF, 10 Mo au plus : il est joint à chaque brouillon.{{end}}</span>
+      </label>
+      <button type="submit" class="bouton second-plan">Envoyer le CV</button>
+    </form>
+  </section>
+
   <section class="bloc" id="export" aria-labelledby="t-export">
     <h2 id="t-export">Tes données</h2>
     <p class="second">Tout ce que contient l'app, à garder ou à ouvrir ailleurs. Le JSON a tout (historique et liste des pièces jointes compris) et se restaure ; le CSV s'ouvre dans un tableur, une ligne par candidature. Les fichiers des pièces jointes n'y sont pas : ils sont dans la sauvegarde du homelab.</p>
