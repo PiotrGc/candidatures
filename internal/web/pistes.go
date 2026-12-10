@@ -186,9 +186,18 @@ func (a *App) chercher(dep string, premiere, nombre int) {
 // examiner : les entreprises d'une page, une à une. false si la base ne répond plus (on arrête tout).
 func (a *App) examiner(ctx context.Context, es []pistes.Entreprise) bool {
 	for _, e := range es {
+		if ctx.Err() != nil { // le délai de la recherche est passé : on s'arrête, sans fausser les comptes
+			a.recherche.mu.Lock()
+			a.recherche.erreur = "Recherche arrêtée au bout de 40 minutes : relance-la à partir de cette page."
+			a.recherche.mu.Unlock()
+			return false
+		}
 		connue, err := a.base.SirenConnu(e.Siren)
 		if err != nil {
 			log.Printf("recherche : %v", err)
+			a.recherche.mu.Lock()
+			a.recherche.erreur = "La base ne répond plus : recherche arrêtée."
+			a.recherche.mu.Unlock()
 			return false
 		}
 		resultat := &a.recherche.connues
@@ -218,7 +227,11 @@ func (a *App) examiner(ctx context.Context, es []pistes.Entreprise) bool {
 // preparerBrouillons : POST /pistes/brouillons. Range les brouillons des pistes « à envoyer » qui n'en ont
 // pas, au plus ce qui reste du plafond du jour.
 func (a *App) preparerBrouillons(w http.ResponseWriter, r *http.Request) {
-	fait, err := a.brouillons(r.Context(), 0)
+	// Jusqu'à 30 brouillons, chacun avec son CV : plus que les 30 s d'écriture du serveur. Et sans le
+	// contexte de la requête : si le navigateur part en route, un brouillon rangé est quand même noté
+	// (sinon il serait refait, en double, la fois suivante). Relecture Go, V1.1.
+	allongerDelais(w, 5*time.Minute)
+	fait, err := a.brouillons(context.WithoutCancel(r.Context()), 0)
 	switch {
 	case err != nil && fait == 0:
 		a.recherche.annoncer(phrase(err))
@@ -238,7 +251,8 @@ func (a *App) brouillonDe(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := a.brouillons(r.Context(), cand.ID); err != nil {
+	allongerDelais(w, delaiEnvoi)
+	if _, err := a.brouillons(context.WithoutCancel(r.Context()), cand.ID); err != nil {
 		p, errPage := a.pageDeFiche(cand, "", nil)
 		if errPage != nil {
 			a.erreurInterne(w, errPage)

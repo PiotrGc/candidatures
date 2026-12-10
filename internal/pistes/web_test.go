@@ -20,7 +20,7 @@ func TestAdresseInterdite(t *testing.T) {
 		"127.0.0.1": true, "10.213.40.2": true, "172.17.0.1": true, "192.168.1.16": true, "169.254.169.254": true,
 		"100.76.156.79": true, // une adresse Tailscale
 		"0.0.0.0":       true, "255.255.255.255": true, "224.0.0.1": true, "::1": true, "fd7a:115c:a1e0::1": true,
-		"fe80::1": true, "::ffff:127.0.0.1": true, "64:ff9b::7f00:1": true, "192.0.2.10": true,
+		"fe80::1": true, "::ffff:127.0.0.1": true, "64:ff9b::7f00:1": true, "2002:7f00:1::1": true, "2001:0:4136:e378:8000:63bf:3fff:fdd2": true, "192.0.2.10": true,
 		"1.1.1.1": false, "151.101.1.140": false, "2606:4700:4700::1111": false,
 	} {
 		if got := AdresseInterdite(netip.MustParseAddr(ip)); got != interdite {
@@ -209,6 +209,16 @@ func TestTrouverPiste(t *testing.T) {
 	if p, ok := TrouverPiste(context.Background(), faux{"https://onisep.fr/": "<h1>Onisep</h1> contact@onisep.fr"}, onisep); !ok || p.Adresse != "contact@onisep.fr" {
 		t.Errorf("par le sigle : %+v, %v", p, ok)
 	}
+	// Le domaine deviné redirige vers un autre site (un annuaire) qui cite l'entreprise : refusé.
+	annuaire := faux{"https://annuaire.fr/": "<h1>Atelier Nord</h1> contact@annuaire.fr"}
+	if _, ok := TrouverPiste(context.Background(), redirige{annuaire, "https://annuaire.fr/"}, e); ok {
+		t.Error("piste prise sur le site vers lequel le domaine deviné redirige")
+	}
+	// Une redirection vers le même nom, dans une autre extension, est acceptée (atelier-nord.fr → .com).
+	versCom := faux{"https://atelier-nord.com/": "<h1>Atelier Nord</h1> contact@atelier-nord.com"}
+	if p, ok := TrouverPiste(context.Background(), redirige{versCom, "https://atelier-nord.com/"}, e); !ok || p.Adresse != "contact@atelier-nord.com" {
+		t.Errorf("redirection vers .com : %+v, %v", p, ok)
+	}
 	// Seulement une adresse nominative : pas de piste.
 	if _, ok := TrouverPiste(context.Background(), faux{"https://atelier-nord.fr/": "Atelier Nord : jean.dupont@atelier-nord.fr"}, e); ok {
 		t.Error("piste créée avec une adresse nominative")
@@ -219,10 +229,46 @@ func TestTrouverPiste(t *testing.T) {
 	}
 }
 
+// redirige : un lecteur dont chaque accueil deviné (https://x.fr/) redirige vers vers.
+type redirige struct {
+	pages faux
+	vers  string
+}
+
+func (r redirige) Lire(ctx context.Context, adresse string) (string, *url.URL, error) {
+	if strings.HasSuffix(adresse, ".fr/") && !strings.HasPrefix(adresse, r.vers) {
+		adresse = r.vers
+	}
+	return r.pages.Lire(ctx, adresse)
+}
+
 func TestJoli(t *testing.T) {
 	for avant, apres := range map[string]string{"ATELIER NORD": "Atelier Nord", "Kestrel Labs": "Kestrel Labs", "  ÉCLAIR   SAS ": "Éclair Sas"} {
 		if got := Joli(avant); got != apres {
 			t.Errorf("Joli(%q) = %q, attendu %q", avant, got, apres)
 		}
+	}
+}
+
+// robots.txt en panne (5xx) : rien n'est permis sur ce site (RFC 9309), et il n'est demandé qu'une fois.
+func TestRobotsEnPanne(t *testing.T) {
+	demandes := 0
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/robots.txt" {
+			demandes++
+			http.Error(w, "panne", http.StatusServiceUnavailable)
+			return
+		}
+		t.Errorf("page lue malgré robots.txt en panne : %s", r.URL)
+	}))
+	defer srv.Close()
+	nav := nouveau(seulement(srv), srv.Client().Transport.(*http.Transport).TLSClientConfig, 0)
+	for _, chemin := range []string{"/", "/contact"} {
+		if _, _, err := nav.Lire(context.Background(), srv.URL+chemin); !errors.Is(err, ErrRobots) {
+			t.Errorf("%s : %v", chemin, err)
+		}
+	}
+	if demandes != 1 {
+		t.Errorf("robots.txt demandé %d fois", demandes)
 	}
 }

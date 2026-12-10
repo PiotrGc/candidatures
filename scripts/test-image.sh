@@ -59,6 +59,11 @@ utilisateur=$(docker image inspect --format '{{.Config.User}}' "$image")
 [ "$utilisateur" = "65534:65534" ]
 verifier "utilisateur de l'image : 65534:65534 (trouvé : $utilisateur)" $?
 
+# 2 bis. Les autorités de certification (V1.1), pour les connexions HTTPS de l'app vers l'extérieur.
+docker create --name "$nom-certs" "$image" >/dev/null && docker export "$nom-certs" | tar -t 2>/dev/null | grep -qx "etc/ssl/certs/ca-certificates.crt"
+verifier "autorités de certification dans l'image (/etc/ssl/certs/ca-certificates.crt)" $?
+docker rm "$nom-certs" >/dev/null
+
 lancer
 
 # 3. Le durcissement est bien appliqué, et les ports n'écoutent que sur 127.0.0.1.

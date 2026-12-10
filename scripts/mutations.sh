@@ -190,6 +190,41 @@ muter "copie par-dessus un fichier" internal/base/base.go '	if _, err := os.Stat
 M=./cmd/candidatures/
 muter "copie d'une base absente" cmd/candidatures/main.go '	if _, err := os.Stat(chemin); err != nil {' '	if _, err := os.Stat(chemin); err != nil && false {' $M
 
+# V1.1 : les pistes (SSRF, adresses), les brouillons, le plafond.
+M=./internal/pistes/
+F=internal/pistes/web.go
+muter "adresses privées autorisées" $F ' || ip.IsPrivate() || ip.IsLoopback()' ' || ip.IsLoopback()' $M
+muter "plage de Tailscale autorisée" $F '	netip.MustParsePrefix("100.64.0.0/10"),' '' $M
+muter "autre port que 443 autorisé" $F 'return port == "443" && !AdresseInterdite(ip)' 'return !AdresseInterdite(ip)' $M
+muter "redirection en http suivie" $F '				if req.URL.Scheme != "https" {' '				if false {' $M
+muter "redirections sans limite" $F '				if len(via) > redirectsMax {' '				if len(via) > 50 {' $M
+muter "page lue sans limite de taille" $F 'io.ReadAll(io.LimitReader(res.Body, tailleMax))' 'io.ReadAll(res.Body)' $M
+muter "robots.txt ignoré" $F '			return ErrRobots' '			return nil' $M
+F=internal/pistes/contact.go
+muter "adresse nominative acceptée" $F '	return motifNominatif.MatchString(local)' '	return false' $M
+muter "noreply et dpo acceptés" $F ' || commencePar(local, refuses) || estNominative(local) {' ' || estNominative(local) {' $M
+muter "adresse d'un autre domaine acceptée" $F '	return DomaineRacine(dom) == domaine' '	return dom != ""' $M
+muter "nom lu dans une adresse e-mail" $F 'texte := plat(motifAdresse.ReplaceAllString(html, " "))' 'texte := plat(html)' $M
+muter "recrutement pas préféré" $F '	case commencePar(local, prioritaires):' '	case false:' $M
+muter "redirection vers un autre site acceptée" internal/pistes/chercheur.go 'if err != nil || nomDuDomaine(site.Hostname()) != nomDuDomaine(domaine) ||' 'if err != nil ||' $M
+muter "robots.txt en panne : tout permis" internal/pistes/web.go '		case statut >= 500:' '		case false:' $M
+muter "entreprise hors Île-de-France gardée" internal/pistes/api.go ' || !dansIDF(e.Siege.Departement) || ' ' || ' $M
+M=./internal/brouillons/
+F=internal/brouillons/brouillons.go
+muter "en-tête injecté par l'objet" $F 'if strings.ContainsAny(objet, "\r\n") || strings.ContainsAny(de+a, "\r\n") {' 'if false {' $M
+muter "dossier choisi sans \\Drafts" $F 'if !ok || !strings.Contains(strings.ToLower(attributs), `\drafts`) {' 'if !ok {' $M
+muter "erreur de LOGIN recopiée" $F '		return errors.New("connexion IMAP refusée : vérifie l'"'"'adresse et le mot de passe d'"'"'application")' '		return fmt.Errorf("connexion IMAP refusée : vérifie l'"'"'adresse et le mot de passe d'"'"'application : %w", err)' $M
+M=./internal/base/
+muter "brouillon proposé deux fois" internal/base/pistes.go 'WHERE p.brouillon_le IS NULL AND c.statut = '"'"'a_envoyer'"'"' ORDER' 'WHERE c.statut = '"'"'a_envoyer'"'"' ORDER' $M
+muter "doublon de piste mal signalé" internal/base/candidatures.go '				return 0, ErrDoublon' '				return 0, err' $M
+M=./internal/web/
+F=internal/web/pistes.go
+muter "plafond du jour ignoré" $F '	if restant <= 0 {' '	if restant < -99 {' $M
+muter "plus de brouillons que le plafond" $F 'PistesSansBrouillon(restant); err != nil {' 'PistesSansBrouillon(100); err != nil {' $M
+muter "brouillon sans modèle ni Gmail" $F '	if len(a.manque(m)) > 0 {' '	if len(a.manque(m)) > 99 {' $M
+muter "brouillon rangé deux fois" $F '		case !p.BrouillonLe.IsZero():' '		case false:' $M
+muter "site relu pour une entreprise connue" $F '		if !connue {' '		if true {' $M
+
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"
 avant=$problemes

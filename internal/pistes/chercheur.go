@@ -5,6 +5,7 @@ package pistes
 import (
 	"context"
 	"net/url"
+	"strings"
 )
 
 // Piste : une entreprise à qui écrire, avec l'adresse trouvée et la page où elle l'a été (Piotr peut
@@ -33,7 +34,11 @@ func TrouverPiste(ctx context.Context, l lecteur, e Entreprise) (Piste, bool) {
 			return Piste{}, false
 		}
 		accueil, site, err := l.Lire(ctx, "https://"+domaine+"/")
-		if err != nil || !(PageDeLEntreprise(accueil, e.Nom) || (e.Sigle != "" && PageDeLEntreprise(accueil, e.Sigle))) {
+		// Une redirection vers un autre site (un annuaire, un domaine parqué) qui citerait l'entreprise ne
+		// compte pas : le site d'arrivée doit porter le même nom que le domaine deviné (atelier-nord.fr peut
+		// mener à atelier-nord.com, jamais à annuaire.fr). Relecture Go, V1.1.
+		if err != nil || nomDuDomaine(site.Hostname()) != nomDuDomaine(domaine) ||
+			!(PageDeLEntreprise(accueil, e.Nom) || (e.Sigle != "" && PageDeLEntreprise(accueil, e.Sigle))) {
 			continue
 		}
 		return chercherAdresse(ctx, l, e, accueil, site)
@@ -76,6 +81,12 @@ func chercherAdresse(ctx context.Context, l lecteur, e Entreprise, accueil strin
 	}
 	accueilSite := url.URL{Scheme: site.Scheme, Host: site.Host, Path: "/"}
 	return Piste{Entreprise: e, Site: accueilSite.String(), Adresse: meilleure, Page: page}, true
+}
+
+// nomDuDomaine : « www.atelier-nord.fr » → « atelier-nord » (le domaine racine sans son extension).
+func nomDuDomaine(hote string) string {
+	nom, _, _ := strings.Cut(DomaineRacine(hote), ".")
+	return nom
 }
 
 func contient(liste []string, s string) bool {

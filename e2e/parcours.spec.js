@@ -96,7 +96,7 @@ test('changer l\'apparence, puis revenir au défaut', async ({ page }) => {
 });
 
 test('les cinq écrans s\'ouvrent sans déborder', async ({ page }) => {
-  for (const chemin of ['/', '/candidatures', '/bilan', '/reglages', '/importer']) {
+  for (const chemin of ['/', '/candidatures', '/bilan', '/reglages', '/importer', '/pistes']) {
     await page.goto(chemin);
     await expect(page.locator('h1')).toBeVisible();
     const deborde = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

@@ -129,8 +129,12 @@ func Deposer(ctx context.Context, c Compte, message []byte) error {
 		return fmt.Errorf("accueil IMAP inattendu : %q %v", tronquer(ligne), err)
 	}
 	if _, err := s.commande("LOGIN " + chaine(c.Adresse) + " " + chaine(c.MotDePasse)); err != nil {
-		// Sans le détail de l'erreur : il pourrait citer la commande, donc le mot de passe.
-		return errors.New("connexion IMAP refusée : vérifie l'adresse et le mot de passe d'application")
+		// Jamais le texte de la réponse du serveur : il pourrait citer la commande, donc le mot de passe.
+		var refus erreurServeur
+		if errors.As(err, &refus) {
+			return errors.New("connexion IMAP refusée : vérifie l'adresse et le mot de passe d'application")
+		}
+		return fmt.Errorf("connexion IMAP interrompue pendant l'identification : %w", err) // réseau, délai
 	}
 	lignes, err := s.commande(`LIST "" "*"`)
 	if err != nil {
@@ -143,12 +147,25 @@ func Deposer(ctx context.Context, c Compte, message []byte) error {
 	// APPEND avec un « littéral » : on annonce la taille, le serveur répond « + », puis on envoie le message.
 	s.n++
 	tag := fmt.Sprintf("A%03d", s.n)
-	fmt.Fprintf(s.w, "%s APPEND %s (\\Draft) {%d}\r\n", tag, chaine(dossier), len(message))
-	if ligne, err := s.lire(); err != nil || !strings.HasPrefix(ligne, "+") {
-		return fmt.Errorf("APPEND refusé : %q %v", tronquer(ligne), err)
+	if _, err := fmt.Fprintf(s.w, "%s APPEND %s (\\Draft) {%d}\r\n", tag, chaine(dossier), len(message)); err != nil {
+		return err
 	}
-	s.w.Write(message)
-	io.WriteString(s.w, "\r\n")
+	// Le serveur répond « + » pour recevoir le message ; des lignes « * » peuvent venir avant.
+	for {
+		ligne, err := s.lire()
+		if err != nil {
+			return fmt.Errorf("APPEND : %w", err)
+		}
+		if strings.HasPrefix(ligne, "+") {
+			break
+		}
+		if strings.HasPrefix(ligne, tag+" ") {
+			return fmt.Errorf("APPEND refusé : %q", tronquer(ligne))
+		}
+	}
+	if _, err := s.w.Write(append(message, '\r', '\n')); err != nil {
+		return err
+	}
 	if _, err := s.attendre(tag); err != nil {
 		return fmt.Errorf("APPEND : %w", err)
 	}
@@ -190,11 +207,16 @@ func (s *session) attendre(tag string) ([]string, error) {
 			if strings.HasPrefix(ligne[len(tag)+1:], "OK") {
 				return lignes, nil
 			}
-			return nil, fmt.Errorf("réponse IMAP : %q", tronquer(ligne[len(tag)+1:]))
+			return nil, erreurServeur{tronquer(ligne[len(tag)+1:])}
 		}
 		lignes = append(lignes, ligne)
 	}
 }
+
+// erreurServeur : une réponse NO ou BAD du serveur (et non une coupure du réseau).
+type erreurServeur struct{ texte string }
+
+func (e erreurServeur) Error() string { return fmt.Sprintf("réponse IMAP : %q", e.texte) }
 
 // dossierBrouillons : le nom du dossier dont la ligne LIST porte l'attribut \Drafts.
 // « * LIST (\HasNoChildren \Drafts) "/" "[Gmail]/Brouillons" » → [Gmail]/Brouillons.

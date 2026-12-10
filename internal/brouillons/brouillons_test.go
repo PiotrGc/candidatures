@@ -152,6 +152,7 @@ func (f *fauxIMAP) servir(c net.Conn) {
 			ouvre := strings.LastIndex(args, "{")
 			taille, _ := strconv.Atoi(strings.TrimSuffix(args[ouvre+1:], "}"))
 			dossier, drapeaux, _ := strings.Cut(strings.TrimSpace(args[:ouvre]), " ")
+			fmt.Fprint(c, "* 12 EXISTS\r\n") // une ligne « * » avant le « + », permise par le protocole
 			fmt.Fprint(c, "+ prêt pour le littéral\r\n")
 			msg := make([]byte, taille)
 			io.ReadFull(r, msg)
@@ -196,6 +197,28 @@ func TestDeposerMauvaisMotDePasse(t *testing.T) {
 	f.fini = nil
 	if len(f.depots) != 0 {
 		t.Errorf("déposé quand même : %+v", f.depots)
+	}
+}
+
+// Une coupure pendant l'identification n'est pas un mauvais mot de passe : le message le dit autrement.
+func TestDeposerCoupure(t *testing.T) {
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	l, _ := tls.Listen("tcp", "127.0.0.1:0", srv.TLS)
+	defer l.Close()
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		fmt.Fprint(c, "* OK prêt\r\n")
+		bufio.NewReader(c).ReadString('\n') // le LOGIN, puis la connexion coupée
+		c.Close()
+	}()
+	err := Deposer(context.Background(), Compte{Serveur: l.Addr().String(), Adresse: "a@b.fr", MotDePasse: "secret-1234",
+		Confiance: srv.Client().Transport.(*http.Transport).TLSClientConfig}, []byte("x"))
+	if err == nil || !strings.Contains(err.Error(), "interrompue") || strings.Contains(err.Error(), "secret-1234") {
+		t.Errorf("coupure : %v", err)
 	}
 }
 

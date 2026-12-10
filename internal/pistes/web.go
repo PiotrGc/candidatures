@@ -57,6 +57,12 @@ var plagesInterdites = []netip.Prefix{
 	netip.MustParsePrefix("203.0.113.0/24"),  // documentation
 	netip.MustParsePrefix("240.0.0.0/4"),     // réservé, et la diffusion 255.255.255.255
 	netip.MustParsePrefix("64:ff9b::/96"),    // NAT64 : une adresse IPv4 cachée dans une IPv6
+	netip.MustParsePrefix("64:ff9b:1::/48"),  // NAT64 local
+	netip.MustParsePrefix("2002::/16"),       // 6to4 : une adresse IPv4 cachée dans une IPv6
+	netip.MustParsePrefix("2001::/32"),       // Teredo, idem
+	netip.MustParsePrefix("::/96"),           // IPv4 « compatible » (ancien), idem
+	netip.MustParsePrefix("fec0::/10"),       // ancien « site local »
+	netip.MustParsePrefix("192.88.99.0/24"),  // ancien relais 6to4
 	netip.MustParsePrefix("2001:db8::/32"),   // documentation
 }
 
@@ -174,11 +180,11 @@ func (n *Navigateur) obtenir(ctx context.Context, adresse, accepte string) ([]by
 // ou si ce n'est pas du HTML.
 func (n *Navigateur) Lire(ctx context.Context, adresse string) (string, *url.URL, error) {
 	u, err := url.Parse(adresse)
-	if err != nil || u.Scheme != "https" {
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return "", nil, ErrAdresseInterdite
 	}
-	if !n.permis(ctx, u) {
-		return "", nil, ErrRobots
+	if err := n.permis(ctx, u); err != nil {
+		return "", nil, err
 	}
 	corps, finale, statut, typ, err := n.obtenir(ctx, adresse, "text/html")
 	switch {
@@ -190,21 +196,35 @@ func (n *Navigateur) Lire(ctx context.Context, adresse string) (string, *url.URL
 		return "", nil, ErrPasDuHTML
 	}
 	// Une redirection peut avoir mené ailleurs : robots.txt de l'arrivée compte aussi.
-	if finale.Host != u.Host && !n.permis(ctx, finale) {
-		return "", nil, ErrRobots
+	if finale.Host != u.Host {
+		if err := n.permis(ctx, finale); err != nil {
+			return "", nil, err
+		}
 	}
 	return string(corps), finale, nil
 }
 
-// permis : robots.txt du site autorise-t-il l'app à lire cette page ? Lu une fois par site. Un site sans
-// robots.txt (404) autorise tout ; un robots.txt illisible aussi (c'est la règle du protocole).
-func (n *Navigateur) permis(ctx context.Context, u *url.URL) bool {
+// permis : robots.txt du site autorise-t-il l'app à lire cette page ? Lu une fois par site (RFC 9309) :
+//   - 200 : ses règles ; 4xx (pas de robots.txt) : tout est permis ;
+//   - 5xx, ou le site ne répond pas : rien n'est permis (et on ne relit pas un site mort) ;
+//   - le délai de la recherche est passé : pas de décision gardée pour ce site.
+func (n *Navigateur) permis(ctx context.Context, u *url.URL) error {
 	n.mu.Lock()
 	interdits, connu := n.robots[u.Host]
 	n.mu.Unlock()
 	if !connu {
 		corps, _, statut, _, err := n.obtenir(ctx, "https://"+u.Host+"/robots.txt", "text/plain")
-		if err == nil && statut == http.StatusOK {
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case err != nil:
+			n.mu.Lock()
+			n.robots[u.Host] = []string{"/"} // un site injoignable : pas la peine de le relire
+			n.mu.Unlock()
+			return err // la vraie raison (adresse interdite, site mort), plutôt que « robots.txt »
+		case statut >= 500:
+			interdits = []string{"/"}
+		case statut == http.StatusOK:
 			interdits = LireRobots(string(corps), "candidatures")
 		}
 		n.mu.Lock()
@@ -217,10 +237,10 @@ func (n *Navigateur) permis(ctx context.Context, u *url.URL) bool {
 	}
 	for _, i := range interdits {
 		if strings.HasPrefix(chemin, i) {
-			return false
+			return ErrRobots
 		}
 	}
-	return true
+	return nil
 }
 
 // LireRobots : les débuts de chemin interdits à l'agent nom par ce robots.txt. Le groupe qui le nomme

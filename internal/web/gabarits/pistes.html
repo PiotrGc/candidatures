@@ -13,7 +13,7 @@
 
   <section class="bloc" aria-labelledby="t-recherche">
     <h2 id="t-recherche">Chercher des entreprises</h2>
-    <p class="second">Des entreprises du numérique d'Île-de-France (3 salariés et plus), prises dans l'annuaire officiel des entreprises. Pour chacune, l'app cherche son site puis une adresse de recrutement ou de contact, jamais celle d'une personne. Celles qui refusent la prospection sont écartées. Chaque piste arrive dans tes candidatures, « à envoyer ».</p>
+    <p class="second">Des entreprises du numérique d'Île-de-France (3 salariés et plus), prises dans l'annuaire officiel des entreprises. Pour chacune, l'app cherche son site puis une adresse de recrutement ou de contact, jamais celle d'une personne. Chaque piste arrive dans tes candidatures, « à envoyer ».</p>
     {{with .Recherche}}{{if .EnCours}}
     <p class="resultat" role="status">Recherche en cours ({{.Departement}}, page {{.Page}}) : {{.Vues}} entreprise(s) vue(s), {{.Trouvees}} piste(s) trouvée(s). L'app lit les sites lentement, poliment : compte 3 à 4 minutes par page. Une adresse est trouvée pour 1 entreprise sur 10 environ (beaucoup n'ont qu'un formulaire). <a href="/pistes">Recharger</a></p>
     {{else if .Departement}}
