@@ -28,12 +28,12 @@ const pagesMax = 6
 // TrouverPiste : le site de e (deviné à partir de son nom, et accepté seulement si sa page porte ce nom),
 // puis la meilleure adresse de ses pages utiles. false si l'un ou l'autre manque.
 func TrouverPiste(ctx context.Context, l lecteur, e Entreprise) (Piste, bool) {
-	for _, domaine := range DomainesPossibles(e.Nom) {
+	for _, domaine := range DomainesPossibles(e.Nom, e.Sigle) {
 		if ctx.Err() != nil {
 			return Piste{}, false
 		}
 		accueil, site, err := l.Lire(ctx, "https://"+domaine+"/")
-		if err != nil || !PageDeLEntreprise(accueil, e.Nom) {
+		if err != nil || !(PageDeLEntreprise(accueil, e.Nom) || (e.Sigle != "" && PageDeLEntreprise(accueil, e.Sigle))) {
 			continue
 		}
 		return chercherAdresse(ctx, l, e, accueil, site)

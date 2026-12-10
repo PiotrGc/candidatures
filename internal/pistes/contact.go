@@ -26,7 +26,7 @@ var (
 	generiques   = []string{"contact", "info", "hello", "bonjour", "accueil", "agence", "bienvenue"}
 	refuses      = []string{"dpo", "rgpd", "gdpr", "privacy", "abuse", "noreply", "no-reply", "donotreply", "ne-pas-repondre",
 		"webmaster", "postmaster", "hostmaster", "security", "securite", "presse", "press", "media", "compta", "factur",
-		"invoice", "billing", "support", "sav", "legal", "juridique"}
+		"invoice", "billing", "support", "sav", "legal", "juridique", "sales", "vente", "commercial", "marketing", "achat"}
 )
 
 // commencePar dit si s commence par l'un des préfixes.
@@ -168,7 +168,7 @@ func PagesUtiles(html string, base *url.URL, max int) []string {
 // motsJuridiques : des mots du nom d'une entreprise qui ne sont pas dans son nom de domaine.
 var motsJuridiques = map[string]bool{"sas": true, "sasu": true, "sarl": true, "eurl": true, "sa": true, "sci": true,
 	"snc": true, "et": true, "de": true, "des": true, "du": true, "la": true, "le": true, "les": true, "groupe": true,
-	"group": true, "france": true, "holding": true, "societe": true, "ste": true}
+	"group": true, "france": true, "holding": true, "societe": true, "ste": true, "compagnie": true, "cie": true}
 
 // sansAccents : « Société Générale » → « societe generale ». Les lettres accentuées du français suffisent :
 // un nom de domaine n'en contient pas.
@@ -190,13 +190,24 @@ func MotsDuNom(nom string) []string {
 }
 
 // DomainesPossibles : les noms de domaine à essayer pour une entreprise, du plus probable au moins
-// probable (au plus 4) : « atelier-nord.fr », « ateliernord.fr », puis en .com.
-func DomainesPossibles(nom string) []string {
+// probable : son sigle d'abord s'il en a un (« ONISEP » → onisep.fr), puis son nom (« atelier-nord.fr »,
+// « ateliernord.fr »), en .fr puis en .com.
+func DomainesPossibles(nom string, sigle ...string) []string {
 	mots := MotsDuNom(nom)
+	var candidats []string
+	for _, s := range sigle {
+		if m := MotsDuNom(s); len(m) > 0 {
+			candidats = append(candidats, strings.Join(m, ""))
+		}
+	}
+	candidats = append(candidats, strings.Join(mots, "-"), strings.Join(mots, ""))
+	if len(mots) > 2 { // un nom long : ses deux premiers mots (« Sopra Steria Infrastructure… » → soprasteria)
+		candidats = append(candidats, strings.Join(mots[:2], ""))
+	}
 	var bases []string
-	for _, b := range []string{strings.Join(mots, "-"), strings.Join(mots, "")} {
+	for _, b := range candidats {
 		lettres := len(strings.ReplaceAll(b, "-", "")) // « a-b » : 2 lettres, trop court pour être un nom
-		if lettres >= 3 && len(b) <= 40 && (len(bases) == 0 || bases[0] != b) {
+		if lettres >= 3 && len(b) <= 40 && !contient(bases, b) {
 			bases = append(bases, b)
 		}
 	}
@@ -226,6 +237,10 @@ func PageDeLEntreprise(html, nom string) bool {
 		}
 		return -1
 	}, texte)
-	jeton := strings.Join(MotsDuNom(nom), "")
-	return len(jeton) >= 3 && strings.Contains(colle, jeton)
+	mots := MotsDuNom(nom)
+	if jeton := strings.Join(mots, ""); len(jeton) >= 3 && strings.Contains(colle, jeton) {
+		return true
+	}
+	// Un nom long : ses deux premiers mots suffisent, s'ils font au moins 6 lettres (« soprasteria »).
+	return len(mots) > 2 && len(mots[0]+mots[1]) >= 6 && strings.Contains(colle, mots[0]+mots[1])
 }

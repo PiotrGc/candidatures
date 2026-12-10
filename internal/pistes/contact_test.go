@@ -37,6 +37,8 @@ func TestAdresseAcceptable(t *testing.T) {
 		"dpo@atelier-nord.fr":               false,
 		"presse@atelier-nord.fr":            false,
 		"compta@atelier-nord.fr":            false,
+		"sales@atelier-nord.fr":             false, // une boîte commerciale, pas un recrutement
+		"commercial@atelier-nord.fr":        false,
 		"contact@autre-societe.fr":          false, // pas le domaine de l'entreprise
 		"contact@atelier-nord.fr.pirate.io": false,
 		"logo@2x.png":                       false,
@@ -85,15 +87,23 @@ func TestPagesUtiles(t *testing.T) {
 
 func TestDomainesPossibles(t *testing.T) {
 	for nom, attendu := range map[string][]string{
-		"ATELIER NORD SAS": {"atelier-nord.fr", "ateliernord.fr", "atelier-nord.com", "ateliernord.com"},
-		"Kestrel":          {"kestrel.fr", "kestrel.com"},
-		"Société Lumière":  {"lumiere.fr", "lumiere.com"},
-		"SARL":             nil,
-		"A B":              nil, // « a-b » et « ab » : trop courts
+		"ATELIER NORD SAS":     {"atelier-nord.fr", "ateliernord.fr", "atelier-nord.com", "ateliernord.com"},
+		"Kestrel":              {"kestrel.fr", "kestrel.com"},
+		"Société Lumière":      {"lumiere.fr", "lumiere.com"},
+		"SARL":                 nil,
+		"COMPAGNIE IBM FRANCE": {"ibm.fr", "ibm.com"},
+		"A B":                  nil, // « a-b » et « ab » : trop courts
 	} {
 		if got := DomainesPossibles(nom); len(got) != len(attendu) || (len(got) > 0 && !reflect.DeepEqual(got, attendu)) {
 			t.Errorf("DomainesPossibles(%q) = %v, attendu %v", nom, got, attendu)
 		}
+	}
+}
+
+func TestDomainesAvecSigle(t *testing.T) {
+	got := DomainesPossibles("OFFICE NATIONAL D'INFORMATION SUR LES ENSEIGNEMENTS", "ONISEP")
+	if len(got) < 2 || got[0] != "onisep.fr" || got[len(got)/2] != "onisep.com" {
+		t.Errorf("le sigle d'abord : %v", got)
 	}
 }
 
@@ -103,6 +113,12 @@ func TestPageDeLEntreprise(t *testing.T) {
 	}
 	if PageDeLEntreprise(`<title>Bienvenue</title>`, "ATELIER NORD") {
 		t.Error("une page sans son nom acceptée")
+	}
+	if !PageDeLEntreprise(`<title>Sopra Steria</title>`, "SOPRA STERIA INFRASTRUCTURE & SECURITY SERVICES") {
+		t.Error("un nom long, reconnu par ses deux premiers mots, refusé")
+	}
+	if PageDeLEntreprise(`<title>Le Bon</title>`, "LE BON COIN DES AFFAIRES") {
+		t.Error("deux premiers mots trop courts acceptés")
 	}
 	if PageDeLEntreprise(`ateliernord.fr : this domain is for sale`, "ATELIER NORD") {
 		t.Error("un domaine à vendre accepté")

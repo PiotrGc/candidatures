@@ -123,17 +123,21 @@ func (a *App) manque(m base.Modele) []string {
 	return l
 }
 
-// lancerRecherche : POST /pistes. Lance la recherche d'une page de résultats (25 entreprises au plus) pour
-// un département, en arrière-plan. Une seule à la fois : une seconde demande est refusée.
+// lancerRecherche : POST /pistes. Lance la recherche de 1 à 5 pages de résultats (25 entreprises chacune)
+// pour un département, en arrière-plan. Une seule à la fois : une seconde demande est refusée.
 func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 	dep := r.PostFormValue("departement")
 	page, err := strconv.Atoi(r.PostFormValue("page"))
+	nombre, errN := strconv.Atoi(r.PostFormValue("pages"))
+	if r.PostFormValue("pages") == "" {
+		nombre, errN = 1, nil
+	}
 	valide := false
 	for _, d := range pistes.DepartementsIDF {
 		valide = valide || d == dep
 	}
-	if !valide || err != nil || page < 1 || page > 400 {
-		a.erreur(w, http.StatusBadRequest, "Recherche impossible", "Choisis un département d'Île-de-France et une page entre 1 et 400.")
+	if !valide || err != nil || page < 1 || page > 400 || errN != nil || nombre < 1 || nombre > 5 {
+		a.erreur(w, http.StatusBadRequest, "Recherche impossible", "Choisis un département d'Île-de-France, une page entre 1 et 400, et de 1 à 5 pages.")
 		return
 	}
 	a.recherche.mu.Lock()
@@ -149,34 +153,43 @@ func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 	a.attente.Add(1)
 	go func() {
 		defer a.attente.Done()
-		a.chercher(dep, page)
+		a.chercher(dep, page, nombre)
 	}()
 	http.Redirect(w, r, "/pistes", http.StatusSeeOther)
 }
 
-// chercher : la recherche elle-même, en arrière-plan, 20 minutes au plus. Chaque entreprise trouvée devient
-// une candidature « à envoyer » (alternance, source « Recherche d'entreprises ») avec sa piste.
-func (a *App) chercher(dep string, page int) {
-	ctx, annuler := context.WithTimeout(context.Background(), 20*time.Minute)
+// chercher : la recherche elle-même, en arrière-plan, 40 minutes au plus, page après page. Chaque entreprise
+// trouvée devient une candidature « à envoyer » (alternance, source « Recherche d'entreprises ») avec sa piste.
+func (a *App) chercher(dep string, premiere, nombre int) {
+	ctx, annuler := context.WithTimeout(context.Background(), 40*time.Minute)
 	defer annuler()
 	defer func() {
 		a.recherche.mu.Lock()
 		a.recherche.enCours = false
 		a.recherche.mu.Unlock()
 	}()
-	es, pages, err := a.chercheur.Entreprises(ctx, dep, page)
-	a.recherche.mu.Lock()
-	a.recherche.pages = pages
-	if err != nil {
-		a.recherche.erreur = "L'API des entreprises n'a pas répondu : réessaie plus tard."
-		log.Printf("recherche d'entreprises : %v", err)
+	for page := premiere; page < premiere+nombre && ctx.Err() == nil; page++ {
+		es, pages, err := a.chercheur.Entreprises(ctx, dep, page)
+		a.recherche.mu.Lock()
+		a.recherche.page, a.recherche.pages = page, pages
+		if err != nil {
+			a.recherche.erreur = "L'API des entreprises n'a pas répondu : réessaie plus tard."
+			log.Printf("recherche d'entreprises : %v", err)
+		}
+		a.recherche.mu.Unlock()
+		if err != nil || !a.examiner(ctx, es) || page >= pages {
+			return
+		}
 	}
-	a.recherche.mu.Unlock()
+}
+
+// examiner : les entreprises d'une page, une à une. false si la base ne répond plus (on arrête tout).
+func (a *App) examiner(ctx context.Context, es []pistes.Entreprise) bool {
 	for _, e := range es {
 		connue, err := a.base.SirenConnu(e.Siren)
 		if err != nil {
 			log.Printf("recherche : %v", err)
-			return
+			return false
 		}
 		resultat := &a.recherche.connues
 		if !connue {
@@ -199,6 +212,7 @@ func (a *App) chercher(dep string, page int) {
 		*resultat++
 		a.recherche.mu.Unlock()
 	}
+	return true
 }
 
 // preparerBrouillons : POST /pistes/brouillons. Range les brouillons des pistes « à envoyer » qui n'en ont

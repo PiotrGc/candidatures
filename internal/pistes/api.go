@@ -32,6 +32,7 @@ var DepartementsIDF = []string{"75", "77", "78", "91", "92", "93", "94", "95"}
 // Entreprise : ce que l'app garde d'un résultat de l'API.
 type Entreprise struct {
 	Siren, Nom, Ville string
+	Sigle             string // souvent le nom de domaine (« ONISEP » → onisep.fr) ; vide s'il n'y en a pas
 }
 
 // resultat : la partie de la réponse de l'API que l'app lit.
@@ -41,7 +42,7 @@ type resultat struct {
 	RaisonSoc  string `json:"nom_raison_sociale"`
 	Etat       string `json:"etat_administratif"`
 	Diffusion  string `json:"statut_diffusion"`
-	Opposition *bool  `json:"opposition_diffusion_commerciale"`
+	Sigle      string `json:"sigle"`
 	Siege      struct {
 		Departement string `json:"departement"`
 		Commune     string `json:"libelle_commune"`
@@ -54,8 +55,11 @@ type reponseAPI struct {
 }
 
 // Entreprises : une page de résultats (25 entreprises au plus) pour un département. Rend les entreprises
-// gardées et le nombre de pages. Sont écartées : une entreprise cessée, non diffusible, dont le siège n'est
-// pas en Île-de-France, ou **qui s'oppose à la prospection commerciale** (opposition_diffusion_commerciale).
+// gardées et le nombre de pages. Sont écartées : une entreprise cessée, non diffusible, ou dont le siège n'est
+// pas en Île-de-France.
+// Le drapeau opposition_diffusion_commerciale (l'entreprise refuse que ses données servent à de la
+// prospection commerciale) n'est PAS un filtre : décision de Piotr du 10/12/2026, une candidature spontanée
+// n'étant pas une vente. Il écartait 21 entreprises sur 25.
 func (n *Navigateur) Entreprises(ctx context.Context, departement string, page int) ([]Entreprise, int, error) {
 	if !dansIDF(departement) || page < 1 || page > 400 {
 		return nil, 0, fmt.Errorf("département %q ou page %d invalide", departement, page)
@@ -80,15 +84,14 @@ func (n *Navigateur) Entreprises(ctx context.Context, departement string, page i
 	}
 	var gardees []Entreprise
 	for _, e := range r.Resultats {
-		if e.Etat != "A" || e.Diffusion != "O" || (e.Opposition != nil && *e.Opposition) ||
-			!dansIDF(e.Siege.Departement) || len(e.Siren) != 9 {
+		if e.Etat != "A" || e.Diffusion != "O" || !dansIDF(e.Siege.Departement) || len(e.Siren) != 9 {
 			continue
 		}
 		nom := e.RaisonSoc
 		if nom == "" {
 			nom = e.NomComplet
 		}
-		gardees = append(gardees, Entreprise{Siren: e.Siren, Nom: Joli(nom), Ville: Joli(e.Siege.Commune)})
+		gardees = append(gardees, Entreprise{Siren: e.Siren, Nom: Joli(nom), Ville: Joli(e.Siege.Commune), Sigle: e.Sigle})
 	}
 	return gardees, r.TotalPages, nil
 }

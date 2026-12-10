@@ -87,10 +87,15 @@ func avecPistes(g *fauxGmail, gmail bool) func(*Config) {
 	}
 }
 
-// chercherEtAttendre lance une recherche et attend sa fin (au plus 5 s).
+// chercherEtAttendre lance une recherche d'une page et attend sa fin (au plus 5 s).
 func (e *essai) chercherEtAttendre(dep, page string) reponse {
 	e.t.Helper()
-	attendre(e.t, "POST /pistes", e.post("/pistes", url.Values{"departement": {dep}, "page": {page}}), http.StatusSeeOther, "/pistes")
+	return e.chercherEtAttendre3(dep, page, "1")
+}
+
+func (e *essai) chercherEtAttendre3(dep, page, pages string) reponse {
+	e.t.Helper()
+	attendre(e.t, "POST /pistes", e.post("/pistes", url.Values{"departement": {dep}, "page": {page}, "pages": {pages}}), http.StatusSeeOther, "/pistes")
 	for debut := time.Now(); time.Since(debut) < 5*time.Second; time.Sleep(20 * time.Millisecond) {
 		if r := e.get("/pistes"); !strings.Contains(r.corps, "Recherche en cours") {
 			return r
@@ -151,6 +156,14 @@ func TestRecherche(t *testing.T) {
 	}
 	// La page suivante est proposée ensuite.
 	contient(t, "page suivante", e.get("/pistes"), `name="page" type="number" min="1" max="400" value="2"`)
+	// Trois pages d'un coup : la page de départ, puis les suivantes (les mêmes entreprises ici : déjà connues).
+	r = e.chercherEtAttendre3("92", "2", "3")
+	contient(t, "trois pages", r, "page 4 sur 7", "0 piste(s) trouvée(s), 3 sans site ni adresse utilisable, 12 déjà connue(s)")
+	for _, n := range []string{"0", "6", "x"} {
+		if r := e.post("/pistes", url.Values{"departement": {"92"}, "page": {"1"}, "pages": {n}}); r.statut != http.StatusBadRequest {
+			t.Errorf("%s pages : %d", n, r.statut)
+		}
+	}
 	// Un département hors d'Île-de-France : refusé.
 	if r := e.post("/pistes", url.Values{"departement": {"69"}, "page": {"1"}}); r.statut != http.StatusBadRequest {
 		t.Errorf("département 69 : %d", r.statut)

@@ -144,7 +144,7 @@ func TestEntreprises(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"total_pages": 3, "results": [
 		 {"siren": "123456789", "nom_raison_sociale": "ATELIER NORD", "etat_administratif": "A", "statut_diffusion": "O", "opposition_diffusion_commerciale": false, "siege": {"departement": "92", "libelle_commune": "BOULOGNE-BILLANCOURT"}},
-		 {"siren": "223456789", "nom_raison_sociale": "OPPOSEE", "etat_administratif": "A", "statut_diffusion": "O", "opposition_diffusion_commerciale": true, "siege": {"departement": "75"}},
+		 {"siren": "223456789", "nom_raison_sociale": "OPPOSEE", "sigle": "OPP", "etat_administratif": "A", "statut_diffusion": "O", "opposition_diffusion_commerciale": true, "siege": {"departement": "75"}},
 		 {"siren": "323456789", "nom_raison_sociale": "NON DIFFUSIBLE", "etat_administratif": "A", "statut_diffusion": "P", "siege": {"departement": "75"}},
 		 {"siren": "423456789", "nom_raison_sociale": "LYON", "etat_administratif": "A", "statut_diffusion": "O", "siege": {"departement": "69"}},
 		 {"siren": "523456789", "nom_raison_sociale": "CESSEE", "etat_administratif": "C", "statut_diffusion": "O", "siege": {"departement": "75"}},
@@ -160,7 +160,9 @@ func TestEntreprises(t *testing.T) {
 	if err != nil || pages != 3 {
 		t.Fatalf("Entreprises : %v, %d pages", err, pages)
 	}
-	attendu := []Entreprise{{"123456789", "Atelier Nord", "Boulogne-billancourt"}, {"623456789", "Kestrel Labs", "Paris"}}
+	// L'entreprise qui s'oppose à la prospection est gardée (décision de Piotr du 10/12/2026).
+	attendu := []Entreprise{{"123456789", "Atelier Nord", "Boulogne-billancourt", ""}, {"223456789", "Opposee", "", "OPP"},
+		{"623456789", "Kestrel Labs", "Paris", ""}}
 	if fmt.Sprint(es) != fmt.Sprint(attendu) {
 		t.Errorf("gardées : %v, attendu %v", es, attendu)
 	}
@@ -201,6 +203,11 @@ func TestTrouverPiste(t *testing.T) {
 	p, ok := TrouverPiste(context.Background(), sites, e)
 	if !ok || p.Adresse != "recrutement@ateliernord.fr" || p.Page != "https://ateliernord.fr/carrieres" || p.Site != "https://ateliernord.fr/" {
 		t.Errorf("TrouverPiste = %+v, %v", p, ok)
+	}
+	// Une entreprise au long nom, trouvée par son sigle : la page porte le sigle, pas le nom.
+	onisep := Entreprise{Siren: "223456789", Nom: "Office National D'information Sur Les Enseignements", Sigle: "ONISEP"}
+	if p, ok := TrouverPiste(context.Background(), faux{"https://onisep.fr/": "<h1>Onisep</h1> contact@onisep.fr"}, onisep); !ok || p.Adresse != "contact@onisep.fr" {
+		t.Errorf("par le sigle : %+v, %v", p, ok)
 	}
 	// Seulement une adresse nominative : pas de piste.
 	if _, ok := TrouverPiste(context.Background(), faux{"https://atelier-nord.fr/": "Atelier Nord : jean.dupont@atelier-nord.fr"}, e); ok {
