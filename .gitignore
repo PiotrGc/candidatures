@@ -1,5 +1,3 @@
-# Notes du vault Obsidian en attente (03 Projets non inscriptible depuis Arch) : jamais dans le dépôt.
-.vault/
 # Le mot de passe et les bases locales : jamais dans le dépôt (V0.1).
 *.secret
 *.db
