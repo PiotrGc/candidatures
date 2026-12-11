@@ -85,8 +85,9 @@ func (m *Metriques) Mesurer(suivant http.Handler) http.Handler {
 	})
 }
 
-// Ecrire écrit la page, avec le nombre de candidatures donné.
-func (m *Metriques) Ecrire(w io.Writer, candidatures int) {
+// Ecrire écrit la page, avec le nombre de candidatures donné, et celui des candidatures à relancer (V1.2 :
+// l'alerte « relance » du homelab).
+func (m *Metriques) Ecrire(w io.Writer, candidatures, aRelancer int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	fmt.Fprintln(w, "# HELP candidatures_http_requests_total Requêtes reçues, par route (motif du routeur) et code.")
@@ -116,20 +117,24 @@ func (m *Metriques) Ecrire(w io.Writer, candidatures int) {
 	fmt.Fprintln(w, "# HELP candidatures_candidatures Candidatures en base.")
 	fmt.Fprintln(w, "# TYPE candidatures_candidatures gauge")
 	fmt.Fprintf(w, "candidatures_candidatures %d\n", candidatures)
+	fmt.Fprintln(w, "# HELP candidatures_a_relancer Candidatures à relancer aujourd'hui (envoyées ou relancées il y a 10 jours ou plus, sans réponse).")
+	fmt.Fprintln(w, "# TYPE candidatures_a_relancer gauge")
+	fmt.Fprintf(w, "candidatures_a_relancer %d\n", aRelancer)
 }
 
 // Page : le site du second port. GET /metrics seulement, tout le reste en 404. compter lit le nombre de
-// candidatures ; s'il échoue, la page répond 500 (Prometheus marque alors la cible en panne).
-func (m *Metriques) Page(compter func() (int, error)) http.Handler {
+// candidatures et de candidatures à relancer ; s'il échoue, la page répond 500 (Prometheus marque alors la
+// cible en panne).
+func (m *Metriques) Page(compter func() (total, aRelancer int, err error)) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
-		n, err := compter()
+		n, aRelancer, err := compter()
 		if err != nil {
 			http.Error(w, "base illisible", http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", ContentType)
-		m.Ecrire(w, n)
+		m.Ecrire(w, n, aRelancer)
 	})
 	return mux
 }

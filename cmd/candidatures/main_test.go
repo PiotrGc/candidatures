@@ -38,6 +38,21 @@ func TestArretPropreSurSIGTERM(t *testing.T) {
 	if err := os.WriteFile(secret, []byte(rand.Text()+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// V1.2 : deux candidatures fictives, dont une envoyée il y a 15 jours, donc à relancer.
+	b, err := base.Ouvrir(filepath.Join(dossier, "c.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, nom := range []string{"Atelier Nord", "Kestrel"} {
+		id, err := b.Creer(candidature.Candidature{Entreprise: nom, Poste: "Développeur", Type: candidature.Alternance, Statut: candidature.AEnvoyer})
+		if err == nil && i == 0 {
+			_, err = b.ChangerStatut(id, candidature.Envoyee, candidature.JourDe(time.Now().AddDate(0, 0, -15)))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.Fermer()
 	ctx, annuler := context.WithTimeout(context.Background(), 30*time.Second)
 	defer annuler()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestProcessusAide$")
@@ -79,7 +94,8 @@ func TestArretPropreSurSIGTERM(t *testing.T) {
 	}
 	page, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	if !strings.Contains(string(page), `candidatures_http_requests_total{route="GET /candidatures",code="303"} 1`) {
+	if !strings.Contains(string(page), `candidatures_http_requests_total{route="GET /candidatures",code="303"} 1`) ||
+		!strings.Contains(string(page), "candidatures_candidatures 2\n") || !strings.Contains(string(page), "candidatures_a_relancer 1\n") {
 		t.Errorf("page des métriques :\n%s", page)
 	}
 	// 3. SIGTERM : il écrit « arrêt propre » et sort avec le code 0, bien avant les 10 s de `docker stop`.

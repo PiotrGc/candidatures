@@ -225,6 +225,10 @@ muter "brouillon sans modèle ni Gmail" $F '	if len(a.manque(m)) > 0 {' '	if len
 muter "brouillon rangé deux fois" $F '		case !p.BrouillonLe.IsZero():' '		case false:' $M
 muter "site relu pour une entreprise connue" $F '		if !connue {' '		if !connue || true {' $M
 
+# ---------- V1.2 : les relances dans /metrics (l'alerte du homelab) ----------
+muter "relances jamais comptées" cmd/candidatures/main.go '				n++' '				n += 0' ./cmd/candidatures/
+muter "relances écrites à zéro" internal/metriques/metriques.go '"candidatures_a_relancer %d\n", aRelancer)' '"candidatures_a_relancer %d\n", 0)' ./internal/metriques/
+
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"
 avant=$problemes

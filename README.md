@@ -20,6 +20,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V0.6** : dans le homelab (dépôt `homelab`, V1.2) : son propre site par Tailscale (port 8443), ses métriques dans Prometheus, et la copie cohérente de la base pour la sauvegarde (`-copie-vers`, un `VACUUM INTO`, sans arrêter l'app)
 - [x] **V1.0** : la livraison : mes vraies candidatures importées, le « + » en haut à droite sur téléphone, des tests de bout en bout (Playwright) sur PC et téléphone, en sombre et en clair
 - [ ] **V1.1** : chercher des entreprises (l'API officielle `recherche-entreprises.api.gouv.fr`) et préparer des brouillons Gmail, que j'envoie moi-même : l'app n'envoie jamais de mail
+- [ ] **V1.2** : le nombre de candidatures à relancer dans `/metrics`, pour que le homelab m'envoie une notification sur le téléphone (Alertmanager et ntfy)
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
@@ -40,7 +41,7 @@ docker run -d -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL --security-opt n
   -v candidatures-data:/data -v "$PWD/mdp.secret:/run/secrets/mot_de_passe:ro" ghcr.io/piotrgc/candidatures:v0.5.0
 ```
 
-Le fichier du secret doit être lisible par nobody dans le conteneur (`chmod 644`, dans un dossier à soi seul). La page `/metrics` (Prometheus) ne s'ouvre qu'avec `-adresse-metriques` : sur son propre port, sans mot de passe, donc jamais publiée hors du réseau de Prometheus. Elle compte les requêtes par route (le motif, comme `GET /candidatures/{id}` : jamais un identifiant ni un nom d'entreprise), leur durée, et le nombre de candidatures. Tests de l'image : `docker build -t candidatures:test . && bash scripts/test-image.sh candidatures:test`.
+Le fichier du secret doit être lisible par nobody dans le conteneur (`chmod 644`, dans un dossier à soi seul). La page `/metrics` (Prometheus) ne s'ouvre qu'avec `-adresse-metriques` : sur son propre port, sans mot de passe, donc jamais publiée hors du réseau de Prometheus. Elle compte les requêtes par route (le motif, comme `GET /candidatures/{id}` : jamais un identifiant ni un nom d'entreprise), leur durée, le nombre de candidatures, et depuis la V1.2 celui des candidatures à relancer aujourd'hui (`candidatures_a_relancer`, pour l'alerte du homelab). Tests de l'image : `docker build -t candidatures:test . && bash scripts/test-image.sh candidatures:test`.
 
 ## Lancer les tests
 Sous Linux, avec Docker, sans rien installer d'autre :

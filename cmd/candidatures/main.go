@@ -105,7 +105,17 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	if *adresseMetriques != "" {
 		m := metriques.Nouvelles()
 		site = m.Mesurer(site)
-		compter := func() (int, error) { cs, err := b.Lister(); return len(cs), err }
+		// Le total, et les candidatures à relancer aujourd'hui (à l'heure de Paris), comme sur l'accueil.
+		compter := func() (int, int, error) {
+			cs, err := b.Lister()
+			n, aujourdhui := 0, candidature.JourDe(time.Now())
+			for _, c := range cs {
+				if c.ARelancer(aujourdhui, candidature.DelaiRelance) {
+					n++
+				}
+			}
+			return len(cs), n, err
+		}
 		serveurs = append(serveurs, web.NouveauServeur(*adresseMetriques, m.Page(compter)))
 	}
 	serveurs = append([]*http.Server{web.NouveauServeur(*adresse, site)}, serveurs...)
