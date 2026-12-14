@@ -28,28 +28,6 @@ flowchart LR
 - Tester ce que voit l'utilisateur. Playwright fait 12 tests sur 12, PC et téléphone, en sombre et en clair, dans la CI.
 - Livrer une image `scratch` de 20 Mo, et sauvegarder la base sans arrêter l'app (`VACUUM INTO`).
 
-L'app web dont je me sers pour suivre mes candidatures de stage et d'alternance : Go, SQLite, pages rendues par le serveur, style Liquid Glass, testée de bout en bout et hébergée dans mon homelab.
-
-[![ci](https://github.com/PiotrGc/candidatures/actions/workflows/ci.yml/badge.svg)](https://github.com/PiotrGc/candidatures/actions/workflows/ci.yml)
-
-```mermaid
-flowchart LR
-  N["Navigateur<br/>PC, téléphone"] -->|HTTPS par Tailscale| C["Caddy du homelab"]
-  C --> W["internal/web<br/>routes, connexion, écrans"]
-  W --> R["internal/candidature<br/>règles : statuts, relance J+10"]
-  W --> PJ["internal/pieces<br/>pièces jointes vérifiées"]
-  W --> B[("internal/base<br/>SQLite, WAL, migrations")]
-  M["internal/metriques<br/>/metrics"] --> P["Prometheus"]
-```
-
-**Ce que j'ai appris**
-- Garder les règles métier à part (sans base ni HTTP) pour les tester seules.
-- SQLite en vrai : WAL, migrations numérotées, copie cohérente avec `VACUUM INTO` pour la sauvegarde.
-- Protéger une connexion : cookie `__Host-` sécurisé, blocage après 5 essais, fichiers vérifiés sur leur contenu.
-- Les tests de bout en bout avec Playwright, sur PC et téléphone, en sombre et en clair, dans la CI.
-
----
-
 Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/homelab), pour suivre mes candidatures de stage, d'alternance puis d'emploi :
 - les statuts ;
 - la relance au bout de 10 jours sans réponse ;
