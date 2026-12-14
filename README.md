@@ -1,5 +1,33 @@
 # candidatures
 
+[![CI](https://github.com/PiotrGc/candidatures/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PiotrGc/candidatures/actions/workflows/ci.yml)
+
+L'app web avec laquelle je suis mes candidatures de stage et d'alternance. Elle est écrite en Go avec SQLite et des pages rendues par le serveur, dans un style inspiré du Liquid Glass d'Apple. Elle tourne dans mon homelab et Playwright la teste sur PC et sur téléphone.
+
+<p>
+  <img src="docs/liste.png" alt="La liste des candidatures sur PC, en mode sombre" width="68%">
+  <img src="docs/telephone.png" alt="L'accueil sur téléphone : le compteur de la semaine et les relances" width="28%">
+</p>
+
+Les captures montrent des données fictives : `docs/demo-fictive.md`, importé dans une app vide.
+
+```mermaid
+flowchart LR
+    nav["Navigateur (PC, iPhone)"] -- "HTTPS par Tailscale" --> caddy["Caddy (homelab)"]
+    caddy --> web["internal/web<br/>routes, gabarits, CSP"]
+    web --> regles["internal/candidature<br/>statuts, relance à J+10"]
+    web --> pieces["internal/pieces<br/>pièces jointes"]
+    web --> base["internal/base"]
+    base --> sqlite[("SQLite")]
+    prom["Prometheus"] -- "2e port" --> metriques["internal/metriques"]
+```
+
+## Ce que j'ai appris
+- Écrire des règles métier (statuts, passages permis, relance à J+10, des jours lus à l'heure de Paris) et les faire défendre aussi par la base, avec des tables `STRICT` et des contraintes `CHECK`.
+- Sécuriser une app web sans framework : une CSP stricte, la protection CSRF, un cookie `__Host-`, et des pièces jointes vérifiées sur leurs premiers octets, d'après la fiche OWASP.
+- Tester ce que voit l'utilisateur. Playwright fait 12 tests sur 12, PC et téléphone, en sombre et en clair, dans la CI.
+- Livrer une image `scratch` de 20 Mo, et sauvegarder la base sans arrêter l'app (`VACUUM INTO`).
+
 L'app web dont je me sers pour suivre mes candidatures de stage et d'alternance : Go, SQLite, pages rendues par le serveur, style Liquid Glass, testée de bout en bout et hébergée dans mon homelab.
 
 [![ci](https://github.com/PiotrGc/candidatures/actions/workflows/ci.yml/badge.svg)](https://github.com/PiotrGc/candidatures/actions/workflows/ci.yml)
