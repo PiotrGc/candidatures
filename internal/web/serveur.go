@@ -33,6 +33,8 @@ type Config struct {
 	Chercheur Chercheur
 	// Gmail : le compte où ranger les brouillons (V1.1). Adresse vide : pas de brouillons possibles.
 	Gmail brouillons.Compte
+	// CleLBA : la clé d'API de La bonne alternance (V1.4) ; vide : cette source n'est pas proposée.
+	CleLBA string
 	// Ouvrir : la boîte des brouillons. nil en vrai (brouillons.OuvrirBoite, par IMAP) ; un faux dans les tests.
 	Ouvrir func(context.Context, brouillons.Compte) (Rangeur, error)
 }
@@ -50,6 +52,7 @@ type App struct {
 	chercheur    Chercheur
 	gmail        brouillons.Compte
 	ouvrir       func(context.Context, brouillons.Compte) (Rangeur, error)
+	cleLBA       string
 	recherche    recherche
 	brouillonsMu sync.Mutex
 	attente      sync.WaitGroup // les recherches en arrière-plan (les tests attendent leur fin)
@@ -92,7 +95,7 @@ func Nouveau(cfg Config) (http.Handler, error) {
 	a := &App{
 		base: cfg.Base, empreinte: empreinteMotDePasse(cfg.MotDePasse), maintenant: cfg.Maintenant,
 		limiteur: &Limiteur{}, pages: pages, statiques: statiques, pieces: dossier,
-		chercheur: cfg.Chercheur, gmail: cfg.Gmail, ouvrir: cfg.Ouvrir,
+		chercheur: cfg.Chercheur, gmail: cfg.Gmail, ouvrir: cfg.Ouvrir, cleLBA: cfg.CleLBA,
 	}
 	if a.chercheur == nil {
 		a.chercheur = pistes.NouveauNavigateur()

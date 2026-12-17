@@ -74,7 +74,7 @@ func (n *Navigateur) Entreprises(ctx context.Context, departement string, page i
 	q.Set("page", strconv.Itoa(page))
 	// Un appel à la fois, et une pause après : la limite de l'API (7 par seconde) vaut pour toute l'app.
 	n.mu.Lock()
-	corps, _, statut, _, err := n.obtenir(ctx, API+"?"+q.Encode(), "application/json")
+	corps, _, statut, _, err := n.obtenir(ctx, API+"?"+q.Encode(), "application/json", "")
 	time.Sleep(n.pause)
 	n.mu.Unlock()
 	if err != nil {

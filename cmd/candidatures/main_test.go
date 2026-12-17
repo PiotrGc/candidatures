@@ -161,3 +161,18 @@ func TestCopieVers(t *testing.T) {
 		t.Errorf("sortie : %q", sortie.String())
 	}
 }
+
+// -lba-cle (V1.4) : une clé sur une ligne, sans espace au milieu ; un fichier absent est une erreur.
+func TestLireCleLBA(t *testing.T) {
+	dossier := t.TempDir()
+	for contenu, ok := range map[string]bool{"cle-fictive-assez-longue\n": true, "courte": false, "deux mots-et-plus-long-que-16": false, "": false} {
+		f := filepath.Join(dossier, "cle")
+		os.WriteFile(f, []byte(contenu), 0o600)
+		if _, err := lireCleLBA(f); (err == nil) != ok {
+			t.Errorf("%q : %v", contenu, err)
+		}
+	}
+	if _, err := lireCleLBA(filepath.Join(dossier, "absent")); err == nil {
+		t.Error("fichier absent accepté")
+	}
+}

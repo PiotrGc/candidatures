@@ -15,11 +15,18 @@
     <h2 id="t-recherche">Chercher des entreprises</h2>
     <p class="second">Des entreprises du numérique d'Île-de-France (3 salariés et plus), prises dans l'annuaire officiel des entreprises. Pour chacune, l'app cherche son site puis une adresse de recrutement ou de contact, jamais celle d'une personne. Chaque piste arrive dans tes candidatures, « à envoyer ».</p>
     {{with .Recherche}}{{if .EnCours}}
-    <p class="resultat" role="status">Recherche en cours ({{.Departement}}, page {{.Page}}) : {{.Vues}} entreprise(s) vue(s), {{.Trouvees}} piste(s) trouvée(s). L'app lit 20 sites à la fois : compte moins d'une minute par page. Une adresse est trouvée pour 1 entreprise sur 10 environ (beaucoup n'ont qu'un formulaire). <a href="/pistes">Recharger</a></p>
+    <p class="resultat" role="status">Recherche en cours ({{.Departement}}, {{if eq .Source "lba"}}La bonne alternance{{else}}page {{.Page}}{{end}}) : {{.Vues}} entreprise(s) vue(s), {{.Trouvees}} piste(s) trouvée(s). L'app lit 20 sites à la fois : compte moins d'une minute par page. Une adresse est trouvée pour 1 entreprise sur 10 environ (beaucoup n'ont qu'un formulaire). <a href="/pistes">Recharger</a></p>
     {{else if .Departement}}
-    <p class="resultat" role="status">Dernière recherche ({{.Departement}}, page {{.Page}}{{if .Pages}} sur {{.Pages}}{{end}}) : {{.Trouvees}} piste(s) trouvée(s), {{.SansAdresse}} sans site ni adresse utilisable, {{.Connues}} déjà connue(s).{{if .Erreur}} {{.Erreur}}{{end}}</p>
+    <p class="resultat" role="status">Dernière recherche ({{.Departement}}, {{if eq .Source "lba"}}La bonne alternance{{else}}page {{.Page}}{{if .Pages}} sur {{.Pages}}{{end}}{{end}}) : {{.Trouvees}} piste(s) trouvée(s), {{.SansAdresse}} sans site ni adresse utilisable, {{.Connues}} déjà connue(s).{{if .Erreur}} {{.Erreur}}{{end}}</p>
     {{end}}{{end}}
     <form method="post" action="/pistes" class="formulaire-recherche">
+      <fieldset class="champ"><legend>Source</legend>
+        <div class="segments">
+          <label><input type="radio" name="source" value="annuaire"{{if ne .Recherche.Source "lba"}} checked{{end}}><span>Annuaire des entreprises</span></label>
+          <label><input type="radio" name="source" value="lba"{{if eq .Recherche.Source "lba"}} checked{{end}}{{if not .AvecLBA}} disabled{{end}}><span>La bonne alternance</span></label>
+        </div>
+        <small class="second">{{if .AvecLBA}}La bonne alternance : les entreprises repérées par l'État comme susceptibles de recruter en alternance (tout le département d'un coup ; les pages ne comptent pas).{{else}}La bonne alternance demande une clé d'API (dans le homelab : -lba-cle).{{end}}</small>
+      </fieldset>
       <fieldset class="champ"><legend>Département</legend>
         <div class="segments">{{range .Departements}}
           <label><input type="radio" name="departement" value="{{.Valeur}}"{{if .Coche}} checked{{end}}><span>{{.Libelle}}</span></label>{{end}}

@@ -37,6 +37,7 @@ type Rangeur interface {
 // Chercheur : ce qui cherche des entreprises et lit leurs pages (pistes.Navigateur ; un faux dans les tests).
 type Chercheur interface {
 	Entreprises(ctx context.Context, departement string, page int) ([]pistes.Entreprise, int, error)
+	RecruteursLBA(ctx context.Context, cle, departement string) ([]pistes.Entreprise, error) // V1.4
 	Lire(ctx context.Context, adresse string) (string, *url.URL, error)
 }
 
@@ -44,7 +45,7 @@ type Chercheur interface {
 type recherche struct {
 	mu                                   sync.Mutex
 	enCours                              bool
-	departement                          string
+	departement, source                  string // source : "annuaire" ou "lba" (V1.4)
 	page, pages                          int
 	vues, trouvees, sansAdresse, connues int
 	erreur, annonce                      string // annonce : un message à montrer une fois (brouillons, refus)
@@ -56,7 +57,7 @@ type recherche struct {
 // etatRecherche : une copie de l'état, pour la page.
 type etatRecherche struct {
 	EnCours                              bool
-	Departement                          string
+	Departement, Source                  string
 	Page, Pages                          int
 	Vues, Trouvees, SansAdresse, Connues int
 	Erreur                               string
@@ -67,7 +68,7 @@ type etatRecherche struct {
 func (r *recherche) copie() etatRecherche {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return etatRecherche{r.enCours, r.departement, r.page, r.pages, r.vues, r.trouvees, r.sansAdresse, r.connues, r.erreur,
+	return etatRecherche{r.enCours, r.departement, r.source, r.page, r.pages, r.vues, r.trouvees, r.sansAdresse, r.connues, r.erreur,
 		r.preparation, r.prepares, r.aPreparer}
 }
 
@@ -90,6 +91,7 @@ type pagePistes struct {
 	SansBrouillon, DuJour, Plafond int
 	Restant                        int      // brouillons encore possibles aujourd'hui
 	Manque                         []string // ce qui manque pour préparer des brouillons
+	AvecLBA                        bool     // la clé de La bonne alternance est réglée (V1.4)
 	Annonce                        string
 }
 
@@ -112,7 +114,8 @@ func (a *App) pageDesPistes(w http.ResponseWriter, r *http.Request) {
 		dep = pistes.DepartementsIDF[0]
 	}
 	p := pagePistes{Titre: "Chercher des entreprises", Page: etat.Page + 1, Recherche: etat, SansBrouillon: sans,
-		DuJour: duJour, Plafond: m.Plafond, Restant: max(0, m.Plafond-duJour), Manque: a.manque(m), Annonce: a.recherche.prendreAnnonce()}
+		DuJour: duJour, Plafond: m.Plafond, Restant: max(0, m.Plafond-duJour), Manque: a.manque(m), Annonce: a.recherche.prendreAnnonce(),
+		AvecLBA: a.cleLBA != ""}
 	if etat.Page == 0 || etat.Page >= etat.Pages {
 		p.Page = 1 // pas de recherche encore, ou la dernière page atteinte : on repart de la première
 	}
@@ -144,6 +147,10 @@ const pagesMax = 20
 // pour un département, en arrière-plan. Une seule à la fois : une seconde demande est refusée.
 func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 	dep := r.PostFormValue("departement")
+	source := r.PostFormValue("source")
+	if source == "" {
+		source = "annuaire"
+	}
 	page, err := strconv.Atoi(r.PostFormValue("page"))
 	nombre, errN := strconv.Atoi(r.PostFormValue("pages"))
 	if r.PostFormValue("pages") == "" {
@@ -153,7 +160,11 @@ func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 	for _, d := range pistes.DepartementsIDF {
 		valide = valide || d == dep
 	}
-	if !valide || err != nil || page < 1 || page > 400 || errN != nil || nombre < 1 || nombre > pagesMax {
+	if source == "lba" && a.cleLBA == "" {
+		a.erreur(w, http.StatusBadRequest, "Recherche impossible", "La bonne alternance demande une clé d'API (dans le homelab : -lba-cle et son secret).")
+		return
+	}
+	if !valide || (source != "annuaire" && source != "lba") || err != nil || page < 1 || page > 400 || errN != nil || nombre < 1 || nombre > pagesMax {
 		a.erreur(w, http.StatusBadRequest, "Recherche impossible", fmt.Sprintf("Choisis un département d'Île-de-France, une page entre 1 et 400, et de 1 à %d pages.", pagesMax))
 		return
 	}
@@ -164,13 +175,17 @@ func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/pistes", http.StatusSeeOther)
 		return
 	}
-	a.recherche.enCours, a.recherche.departement, a.recherche.page = true, dep, page
+	a.recherche.enCours, a.recherche.departement, a.recherche.source, a.recherche.page = true, dep, source, page
 	a.recherche.vues, a.recherche.trouvees, a.recherche.sansAdresse, a.recherche.connues, a.recherche.erreur = 0, 0, 0, 0, ""
 	a.recherche.mu.Unlock()
 	a.attente.Add(1)
 	go func() {
 		defer a.attente.Done()
-		a.chercher(dep, page, nombre)
+		if source == "lba" {
+			a.chercherLBA(dep)
+		} else {
+			a.chercher(dep, page, nombre)
+		}
 	}()
 	http.Redirect(w, r, "/pistes", http.StatusSeeOther)
 }
@@ -194,10 +209,31 @@ func (a *App) chercher(dep string, premiere, nombre int) {
 			log.Printf("recherche d'entreprises : %v", err)
 		}
 		a.recherche.mu.Unlock()
-		if err != nil || !a.examiner(ctx, es) || page >= pages {
+		if err != nil || !a.examiner(ctx, es, "Recherche d'entreprises") || page >= pages {
 			return
 		}
 	}
+}
+
+// chercherLBA : les recruteurs de La bonne alternance d'un département (V1.4), en arrière-plan, 40 minutes au
+// plus. Un seul « tour » : l'API rend tout d'un coup (un appel par métier).
+func (a *App) chercherLBA(dep string) {
+	ctx, annuler := context.WithTimeout(context.Background(), 40*time.Minute)
+	defer annuler()
+	defer func() {
+		a.recherche.mu.Lock()
+		a.recherche.enCours = false
+		a.recherche.mu.Unlock()
+	}()
+	es, err := a.chercheur.RecruteursLBA(ctx, a.cleLBA, dep)
+	a.recherche.mu.Lock()
+	a.recherche.page, a.recherche.pages = 1, 1
+	if err != nil {
+		a.recherche.erreur = phrase(err)
+		log.Printf("La bonne alternance : %v", err)
+	}
+	a.recherche.mu.Unlock()
+	a.examiner(ctx, es, "La bonne alternance")
 }
 
 // sitesEnParallele : les entreprises examinées en même temps (V1.3, comme le script de Piotr : 20).
@@ -205,7 +241,8 @@ const sitesEnParallele = 20
 
 // examiner : les entreprises d'une page, sitesEnParallele à la fois. false si la base ne répond plus ou si le
 // délai de la recherche est passé (on arrête tout).
-func (a *App) examiner(ctx context.Context, es []pistes.Entreprise) bool {
+// source : ce qui est noté dans la candidature (« Recherche d'entreprises », « La bonne alternance »).
+func (a *App) examiner(ctx context.Context, es []pistes.Entreprise, source string) bool {
 	var attente sync.WaitGroup
 	var panne atomic.Bool
 	places := make(chan struct{}, sitesEnParallele)
@@ -216,7 +253,7 @@ func (a *App) examiner(ctx context.Context, es []pistes.Entreprise) bool {
 		places <- struct{}{}
 		attente.Go(func() {
 			defer func() { <-places }()
-			if !a.examinerUne(ctx, e) {
+			if !a.examinerUne(ctx, e, source) {
 				panne.Store(true)
 			}
 		})
@@ -233,7 +270,7 @@ func (a *App) examiner(ctx context.Context, es []pistes.Entreprise) bool {
 
 // examinerUne : une entreprise. Son site est lu seulement si elle n'est pas déjà connue. false si la base
 // ne répond plus.
-func (a *App) examinerUne(ctx context.Context, e pistes.Entreprise) bool {
+func (a *App) examinerUne(ctx context.Context, e pistes.Entreprise, source string) bool {
 	connue, err := a.base.SirenConnu(e.Siren)
 	if err != nil {
 		log.Printf("recherche : %v", err)
@@ -247,7 +284,7 @@ func (a *App) examinerUne(ctx context.Context, e pistes.Entreprise) bool {
 		resultat = &a.recherche.sansAdresse
 		if p, ok := pistes.TrouverPiste(ctx, a.chercheur, e); ok && ctx.Err() == nil {
 			cand := c.Candidature{Entreprise: p.Nom, Poste: "Candidature spontanée", Type: c.Alternance,
-				Statut: c.AEnvoyer, Lien: p.Site, Lieu: p.Ville, Source: "Recherche d'entreprises"}
+				Statut: c.AEnvoyer, Lien: p.Site, Lieu: p.Ville, Source: source}
 			switch _, err := a.base.AjouterPiste(cand, base.Piste{Siren: p.Siren, Adresse: p.Adresse, Page: p.Page}); {
 			case err == nil:
 				resultat = &a.recherche.trouvees

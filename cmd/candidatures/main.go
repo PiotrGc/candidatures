@@ -64,6 +64,7 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	gmailAdresse := options.String("gmail-adresse", "", "l'adresse Gmail dédiée où ranger les brouillons (V1.1 ; vide : pas de brouillons)")
 	gmailSecret := options.String("gmail-mot-de-passe", "", "fichier qui contient le mot de passe d'application de cette adresse (un secret Docker)")
 	imap := options.String("imap", "imap.gmail.com:993", "serveur IMAP des brouillons (TLS)")
+	fichierLBA := options.String("lba-cle", "", "fichier qui contient la clé d'API de La bonne alternance (V1.4, un secret Docker ; vide : pas cette source)")
 	if err := options.Parse(args); err != nil {
 		return err
 	}
@@ -92,7 +93,13 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 			return err
 		}
 	}
-	site, err := web.Nouveau(web.Config{Base: b, MotDePasse: mdp, DossierPieces: *dossier, Gmail: gmail})
+	cfg := web.Config{Base: b, MotDePasse: mdp, DossierPieces: *dossier, Gmail: gmail}
+	if *fichierLBA != "" {
+		if cfg.CleLBA, err = lireCleLBA(*fichierLBA); err != nil {
+			return err
+		}
+	}
+	site, err := web.Nouveau(cfg)
 	if err != nil {
 		return err
 	}
@@ -176,6 +183,19 @@ func lireSecretGmail(chemin string) (string, error) {
 		return "", errors.New("mot de passe d'application : il fait 16 caractères (sans les espaces)")
 	}
 	return mdp, nil
+}
+
+// lireCleLBA : la clé d'API de La bonne alternance, sans les espaces ni le retour à la ligne autour.
+func lireCleLBA(chemin string) (string, error) {
+	contenu, err := os.ReadFile(chemin)
+	if err != nil {
+		return "", fmt.Errorf("clé de La bonne alternance : %w", err)
+	}
+	cle := strings.TrimSpace(string(contenu))
+	if len(cle) < 16 || len(cle) > 4096 || strings.ContainsAny(cle, " \t\r\n") {
+		return "", errors.New("clé de La bonne alternance : une seule ligne, sans espace, de 16 à 4096 caractères")
+	}
+	return cle, nil
 }
 
 // copier écrit la copie de la base chemin dans vers. La base doit exister : sauvegarder une base qui

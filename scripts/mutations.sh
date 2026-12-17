@@ -242,6 +242,21 @@ M=./internal/pistes/
 muter "User-Agent d'un robot" internal/pistes/web.go '	req.Header.Set("User-Agent", Agent)' '	req.Header.Set("User-Agent", "robot")' $M
 M=./internal/web/ # le témoin teste le paquet de pages.go
 
+# ---------- V1.4 : La bonne alternance ----------
+M=./internal/pistes/
+F=internal/pistes/lba.go
+muter "clé de LBA non envoyée" internal/pistes/web.go '		req.Header.Set("Authorization", "Bearer "+jeton)' '		_ = jeton' $M
+muter "un seul métier interrogé" $F '	for _, rome := range romesLBA {' '	for _, rome := range romesLBA[:1] {' $M
+muter "doublons de LBA gardés" $F 'strings.Trim(l.Siret, "0123456789") != "" || vus[l.Siret[:9]] {' 'strings.Trim(l.Siret, "0123456789") != "" {' $M
+muter "recruteur hors d'Île-de-France gardé" $F '			if m == nil || !dansIDF(m[1][:2]) {' '			if m == nil {' $M
+muter "clé refusée mal dite" $F '		case statut == http.StatusUnauthorized || statut == http.StatusForbidden:' '		case false:' $M
+M=./internal/web/
+muter "LBA sans clé lancée" internal/web/pistes.go '	if source == "lba" && a.cleLBA == "" {' '	if false {' $M
+muter "source notée Annuaire pour LBA" internal/web/pistes.go '	a.examiner(ctx, es, "La bonne alternance")' '	a.examiner(ctx, es, "Recherche d'"'"'entreprises")' $M
+M=./cmd/candidatures/
+muter "clé avec des espaces acceptée" cmd/candidatures/main.go 'len(cle) > 4096 || strings.ContainsAny(cle, " \t\r\n") {' 'len(cle) > 4096 {' $M
+M=./internal/web/ # le témoin teste le paquet de pages.go
+
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"
 avant=$problemes

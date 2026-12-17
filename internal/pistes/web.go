@@ -146,7 +146,8 @@ func nouveau(regle func(netip.Addr, string) bool, confiance *tls.Config, pause t
 }
 
 // obtenir : une requête GET. Rend le corps (1 Mio au plus) et l'adresse finale (après les redirections).
-func (n *Navigateur) obtenir(ctx context.Context, adresse, accepte string) ([]byte, *url.URL, int, string, error) {
+// jeton : la clé d'une API (en-tête Authorization: Bearer), vide s'il n'y en a pas.
+func (n *Navigateur) obtenir(ctx context.Context, adresse, accepte, jeton string) ([]byte, *url.URL, int, string, error) {
 	u, err := url.Parse(adresse)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return nil, nil, 0, "", ErrAdresseInterdite
@@ -158,6 +159,9 @@ func (n *Navigateur) obtenir(ctx context.Context, adresse, accepte string) ([]by
 	req.Header.Set("User-Agent", Agent)
 	req.Header.Set("Accept", accepte)
 	req.Header.Set("Accept-Language", "fr")
+	if jeton != "" {
+		req.Header.Set("Authorization", "Bearer "+jeton)
+	}
 	res, err := n.client.Do(req)
 	if err != nil {
 		return nil, nil, 0, "", err
@@ -173,7 +177,7 @@ func (n *Navigateur) Lire(ctx context.Context, adresse string) (string, *url.URL
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return "", nil, ErrAdresseInterdite
 	}
-	corps, finale, statut, typ, err := n.obtenir(ctx, adresse, "text/html")
+	corps, finale, statut, typ, err := n.obtenir(ctx, adresse, "text/html", "")
 	switch {
 	case err != nil:
 		return "", nil, err

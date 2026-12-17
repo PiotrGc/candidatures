@@ -50,10 +50,20 @@ var pagesFausses = map[string]string{
 	"https://kestrel.fr/":               `<h1>Kestrel</h1> jean.dupont@kestrel.fr ; contact@kestrel.fr`,
 	"https://lumen-studio.fr/":          `<h1>Lumen Studio</h1> rh@lumen-studio.fr`,
 	"https://orion-data.fr/":            `<h1>Orion Data</h1> contact@orion-data.fr`,
+	"https://nova-logiciel.fr/":         `<h1>Nova Logiciel</h1> recrutement@nova-logiciel.fr`,
 }
 
 // lectures : le nombre de pages lues par le faux chercheur (une entreprise déjà connue n'en coûte aucune).
 var lectures atomic.Int64
+
+// RecruteursLBA : deux recruteurs de La bonne alternance (V1.4), dont Atelier Nord, déjà trouvé par l'annuaire.
+func (fauxChercheur) RecruteursLBA(_ context.Context, cle, dep string) ([]pistes.Entreprise, error) {
+	if cle != "cle-lba-fictive" || dep != "92" {
+		return nil, errors.New("clé ou département inattendus")
+	}
+	return []pistes.Entreprise{{Siren: "100000001", Nom: "Atelier Nord", Ville: "Boulogne"},
+		{Siren: "100000006", Nom: "Nova Logiciel", Ville: "Issy"}}, nil
+}
 
 func (fauxChercheur) Lire(_ context.Context, adresse string) (string, *url.URL, error) {
 	lectures.Add(1)
@@ -345,6 +355,10 @@ func (c *chercheurLent) Entreprises(_ context.Context, _ string, _ int) ([]piste
 	return es, 1, nil
 }
 
+func (c *chercheurLent) RecruteursLBA(context.Context, string, string) ([]pistes.Entreprise, error) {
+	return nil, nil
+}
+
 func (c *chercheurLent) Lire(context.Context, string) (string, *url.URL, error) {
 	n := c.enCours.Add(1)
 	for m := c.maxi.Load(); n > m && !c.maxi.CompareAndSwap(m, n); m = c.maxi.Load() {
@@ -381,4 +395,47 @@ func TestPreparationUneSeuleFois(t *testing.T) {
 	if len(g.messages) != 3 {
 		t.Errorf("%d brouillons, attendu 3 (une seule préparation)", len(g.messages))
 	}
+}
+
+// V1.4 : La bonne alternance, une seconde source. Ses recruteurs passent par le même chemin (site deviné,
+// adresse générique) ; une entreprise déjà connue n'est pas recréée ; sans clé, la source n'est pas proposée.
+func TestRechercheLBA(t *testing.T) {
+	e := nouvelEssai(t, avecPistes(&fauxGmail{}, true), func(cfg *Config) { cfg.CleLBA = "cle-lba-fictive" })
+	e.connecter()
+	e.chercherEtAttendre("92", "1") // l'annuaire d'abord : Atelier Nord, Kestrel, Lumen Studio, Orion Data
+	attendre(t, "POST /pistes (lba)", e.post("/pistes", url.Values{"departement": {"92"}, "page": {"1"}, "source": {"lba"}}), http.StatusSeeOther, "/pistes")
+	var r reponse
+	for debut := time.Now(); time.Since(debut) < 5*time.Second; time.Sleep(20 * time.Millisecond) {
+		if r = e.get("/pistes"); !strings.Contains(r.corps, "Recherche en cours") {
+			break
+		}
+	}
+	contient(t, "fin", r, "La bonne alternance)", "1 piste(s) trouvée(s)", "1 déjà connue(s)")
+	cand, _ := e.base.Obtenir(e.idDe("Nova Logiciel"))
+	if p, ok, _ := e.base.PisteDe(cand.ID); !ok || p.Adresse != "recrutement@nova-logiciel.fr" || cand.Source != "La bonne alternance" {
+		t.Errorf("piste de La bonne alternance : %+v, %+v", cand, p)
+	}
+	// Sans clé : la source est grisée, et un formulaire bricolé est refusé.
+	sans := nouvelEssai(t, avecPistes(&fauxGmail{}, true))
+	sans.connecter()
+	contient(t, "sans clé", sans.get("/pistes"), `value="lba" disabled`)
+	if r := sans.post("/pistes", url.Values{"departement": {"92"}, "page": {"1"}, "source": {"lba"}}); r.statut != http.StatusBadRequest {
+		t.Errorf("La bonne alternance sans clé : %d", r.statut)
+	}
+	if r := sans.post("/pistes", url.Values{"departement": {"92"}, "page": {"1"}, "source": {"inconnue"}}); r.statut != http.StatusBadRequest {
+		t.Errorf("source inconnue : %d", r.statut)
+	}
+}
+
+// idDe : l'identifiant de la candidature de cette entreprise.
+func (e *essai) idDe(entreprise string) int64 {
+	e.t.Helper()
+	cs, _ := e.base.Lister()
+	for _, cand := range cs {
+		if cand.Entreprise == entreprise {
+			return cand.ID
+		}
+	}
+	e.t.Fatalf("pas de candidature pour %s", entreprise)
+	return 0
 }
