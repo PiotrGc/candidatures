@@ -199,7 +199,6 @@ muter "autre port que 443 autorisé" $F 'return port == "443" && !AdresseInterdi
 muter "redirection en http suivie" $F '				if req.URL.Scheme != "https" {' '				if false {' $M
 muter "redirections sans limite" $F '				if len(via) > redirectsMax {' '				if len(via) > 50 {' $M
 muter "page lue sans limite de taille" $F 'io.ReadAll(io.LimitReader(res.Body, tailleMax))' 'io.ReadAll(res.Body)' $M
-muter "robots.txt ignoré" $F '			return ErrRobots' '			return nil' $M
 F=internal/pistes/contact.go
 muter "adresse nominative acceptée" $F '	return motifNominatif.MatchString(local)' '	return false' $M
 muter "noreply et dpo acceptés" $F ' || commencePar(local, refuses) || estNominative(local) {' ' || estNominative(local) {' $M
@@ -207,7 +206,6 @@ muter "adresse d'un autre domaine acceptée" $F '	return DomaineRacine(dom) == d
 muter "nom lu dans une adresse e-mail" $F 'texte := plat(motifAdresse.ReplaceAllString(html, " "))' 'texte := plat(html)' $M
 muter "recrutement pas préféré" $F '	case commencePar(local, prioritaires):' '	case false:' $M
 muter "redirection vers un autre site acceptée" internal/pistes/chercheur.go 'if err != nil || nomDuDomaine(site.Hostname()) != nomDuDomaine(domaine) ||' 'if err != nil ||' $M
-muter "robots.txt en panne : tout permis" internal/pistes/web.go '		case statut >= 500:' '		case false:' $M
 muter "entreprise hors Île-de-France gardée" internal/pistes/api.go ' || !dansIDF(e.Siege.Departement) || ' ' || ' $M
 M=./internal/brouillons/
 F=internal/brouillons/brouillons.go
@@ -220,14 +218,29 @@ muter "doublon de piste mal signalé" internal/base/candidatures.go '				return 
 M=./internal/web/
 F=internal/web/pistes.go
 muter "plafond du jour ignoré" $F '	if restant <= 0 {' '	if restant < -99 {' $M
-muter "plus de brouillons que le plafond" $F 'PistesSansBrouillon(restant); err != nil {' 'PistesSansBrouillon(100); err != nil {' $M
+muter "plus de brouillons que le plafond" $F 'PistesSansBrouillon(restant); err != nil {' 'PistesSansBrouillon(1000); err != nil {' $M
 muter "brouillon sans modèle ni Gmail" $F '	if len(a.manque(m)) > 0 {' '	if len(a.manque(m)) > 99 {' $M
 muter "brouillon rangé deux fois" $F '		case !p.BrouillonLe.IsZero():' '		case false:' $M
-muter "site relu pour une entreprise connue" $F '		if !connue {' '		if !connue || true {' $M
+muter "site relu pour une entreprise connue" $F '	if !connue {' '	if !connue || true {' $M
 
 # ---------- V1.2 : les relances dans /metrics (l'alerte du homelab) ----------
 muter "relances jamais comptées" cmd/candidatures/main.go '				n++' '				n += 0' ./cmd/candidatures/
 muter "relances écrites à zéro" internal/metriques/metriques.go '"candidatures_a_relancer %d\n", aRelancer)' '"candidatures_a_relancer %d\n", 0)' ./internal/metriques/
+
+# ---------- V1.3 : recherche rapide, 450 brouillons par jour, une seule connexion IMAP ----------
+M=./internal/web/
+F=internal/web/pistes.go
+muter "sites lus sans limite" $F '		places <- struct{}{}' '		_ = places' $M
+muter "plus de 20 pages par recherche" $F 'nombre < 1 || nombre > pagesMax {' 'nombre < 1 {' $M
+muter "une boîte ouverte par brouillon" $F '	defer boite.Fermer()' '	boite.Fermer()' $M
+muter "préparation lancée deux fois" $F '	if a.recherche.preparation {' '	if false {' $M
+M=./internal/base/
+muter "plafond au-delà de 450 accepté" internal/base/migrations/0007_plafond_450.sql 'BETWEEN 1 AND 450' 'BETWEEN 1 AND 4500' $M
+M=./internal/brouillons/
+muter "nouvelle identification à chaque brouillon" internal/brouillons/brouillons.go '	if b.dossier = dossierBrouillons(lignes); b.dossier == "" {' '	if b.dossier = dossierBrouillons(lignes); b.dossier == "x" {' $M
+M=./internal/pistes/
+muter "User-Agent d'un robot" internal/pistes/web.go '	req.Header.Set("User-Agent", Agent)' '	req.Header.Set("User-Agent", "robot")' $M
+M=./internal/web/ # le témoin teste le paquet de pages.go
 
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"

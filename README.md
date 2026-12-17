@@ -21,6 +21,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V1.0** : la livraison : mes vraies candidatures importées, le « + » en haut à droite sur téléphone, des tests de bout en bout (Playwright) sur PC et téléphone, en sombre et en clair
 - [ ] **V1.1** : chercher des entreprises (l'API officielle `recherche-entreprises.api.gouv.fr`) et préparer des brouillons Gmail, que j'envoie moi-même : l'app n'envoie jamais de mail
 - [ ] **V1.2** : le nombre de candidatures à relancer dans `/metrics`, pour que le homelab m'envoie une notification sur le téléphone (Alertmanager et ntfy)
+- [ ] **V1.3** : une recherche 20 fois plus rapide, jusqu'à 450 brouillons par jour préparés en arrière-plan, un vrai menu de Réglages et un onglet « Chercher »
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
@@ -112,10 +113,17 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 
 ## Chercher des entreprises et préparer des brouillons (V1.1)
 - **Les pistes** : l'app interroge l'API officielle des entreprises (le numérique, en Île-de-France, 3 salariés et plus, actives), devine le site de chacune à partir de son nom ou de son sigle, puis cherche une adresse générique sur ses pages contact, carrières et mentions légales. Une adresse de recrutement est préférée à une adresse de contact ; une adresse nominative (`prenom.nom`), noreply, dpo, presse ou commerciale n'est jamais gardée ; une adresse cachée aux robots (Cloudflare) n'est jamais décodée. Pas de doublon (SIREN, adresse).
-- **Prudente sur le réseau** (SSRF) : HTTPS seulement, port 443, l'adresse IP vérifiée au moment de la connexion (après la résolution DNS et à chaque redirection : jamais une adresse privée, de bouclage ou de Tailscale), 3 redirections, 8 s et 1 Mio au plus par page, une requête à la fois avec une pause, `robots.txt` respecté, et un User-Agent qui dit qui elle est.
-- **Les brouillons** : un modèle de mail (objet et texte, `{entreprise}` remplacé) et un CV en PDF, réglés dans l'app (dans la base et le volume, jamais dans ce dépôt). L'app range chaque mail dans les Brouillons d'une adresse Gmail dédiée, par IMAP (`APPEND`, le dossier trouvé par son attribut `\Drafts`), avec un mot de passe d'application lu dans un secret Docker. **Elle n'envoie jamais de mail** : aucun code SMTP, et un test le vérifie. Au plus 20 brouillons par jour par défaut (réglable, 30 au plus), pour qu'une adresse neuve ne passe pas pour du spam.
+- **Prudente sur le réseau** (SSRF) : HTTPS seulement, port 443, l'adresse IP vérifiée au moment de la connexion (après la résolution DNS et à chaque redirection : jamais une adresse privée, de bouclage ou de Tailscale), 3 redirections, 8 s et 1 Mio au plus par page.
+- **Rapide, comme mon ancien script** (V1.3, mon choix) : 20 sites lus en même temps, un User-Agent de navigateur (Chrome), et `robots.txt` n'est plus lu. Seule l'API de l'État garde sa pause (7 appels par seconde). Une page de 25 entreprises prend moins d'une minute, et une recherche peut aller jusqu'à 20 pages.
+- **Les brouillons** : un modèle de mail (objet et texte, `{entreprise}` remplacé) et un CV en PDF, réglés dans l'app (dans la base et le volume, jamais dans ce dépôt). L'app range chaque mail dans les Brouillons d'une adresse Gmail dédiée, par IMAP (`APPEND`, le dossier trouvé par son attribut `\Drafts`), avec un mot de passe d'application lu dans un secret Docker. **Elle n'envoie jamais de mail** : aucun code SMTP, et un test le vérifie. Au plus 20 brouillons par jour par défaut, réglable jusqu'à 450 (V1.3). Ils sont préparés en arrière-plan, sur une seule connexion IMAP (une seule identification, même pour 450 brouillons), et la page des pistes montre l'avancement.
+
+## Les Réglages et la navigation (V1.3)
+- **Un menu** (`/reglages`), avec une page par section : Apparence, Mail de candidature (modèle, CV, brouillons par jour), Tes données (export, restauration, import de la note Obsidian).
+- **Un 4e onglet, « Chercher »**, mène à la recherche d'entreprises et aux brouillons.
 
 ## Limites connues
+- **450 brouillons par jour depuis ma boîte personnelle** : l'app ne fait que les ranger, mais en envoyer des centaines par jour peut faire prendre ma boîte pour un spammeur par Google. C'est moi qui règle le plafond, et moi qui envoie.
+- **Les sites ne savent pas qu'un robot les lit** (User-Agent de Chrome, `robots.txt` ignoré), mon choix du 17/12/2026.
 - **Un seul utilisateur.** Le blocage après 5 mauvais mots de passe vaut pour tout le monde (voir plus haut).
 - **Les pièces jointes ne sont pas dans l'export JSON**, seulement leur liste : elles sont dans la sauvegarde du volume.
 - **Le CSV ne se réimporte pas** : il est fait pour être lu. Le JSON, lui, se restaure, dans une app vide.

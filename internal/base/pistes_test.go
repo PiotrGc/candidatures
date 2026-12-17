@@ -95,11 +95,19 @@ func TestModele(t *testing.T) {
 	if err := b.EnregistrerTexte("Candidature en alternance", "Bonjour,\nchez {entreprise}.", 25); err != nil {
 		t.Fatal(err)
 	}
-	for _, plafond := range []int{0, 31} {
+	for _, plafond := range []int{0, 451} {
 		if err := b.EnregistrerTexte("o", "c", plafond); err == nil {
 			t.Errorf("plafond %d accepté", plafond)
 		}
 	}
+	// V1.3 : jusqu'à 450 par jour.
+	if err := b.EnregistrerTexte("o", "c", 450); err != nil {
+		t.Errorf("plafond 450 refusé : %v", err)
+	}
+	if m, _ := b.LireModele(); m.Plafond != 450 {
+		t.Errorf("plafond relu : %d", m.Plafond)
+	}
+	b.EnregistrerTexte("Candidature en alternance", "Bonjour,\nchez {entreprise}.", 25)
 	if ancien, err := b.RemplacerCV(range26("A"), "CV.pdf"); ancien != "" || err != nil {
 		t.Errorf("premier CV : %q, %v", ancien, err)
 	}

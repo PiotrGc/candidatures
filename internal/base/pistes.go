@@ -99,7 +99,7 @@ func scannerPiste2(s scanneur) (Piste, error) {
 // Modele : le modèle de mail. CVFichier : le nom rangé du CV (pieces.Ranger), vide s'il n'y en a pas.
 type Modele struct {
 	Objet, Corps     string
-	Plafond          int // brouillons par jour, de 1 à 30
+	Plafond          int // brouillons par jour, de 1 à 450 (V1.3)
 	CVFichier, CVNom string
 }
 
@@ -107,7 +107,7 @@ type Modele struct {
 func (b *Base) LireModele() (Modele, error) {
 	var m Modele
 	var fichier sql.NullString
-	err := b.db.QueryRow(`SELECT modele_objet, modele_corps, plafond_brouillons, cv_fichier, cv_nom FROM reglages WHERE id = 1`).
+	err := b.db.QueryRow(`SELECT modele_objet, modele_corps, plafond_jour, cv_fichier, cv_nom FROM reglages WHERE id = 1`).
 		Scan(&m.Objet, &m.Corps, &m.Plafond, &fichier, &m.CVNom)
 	m.CVFichier = fichier.String
 	return m, err
@@ -116,7 +116,7 @@ func (b *Base) LireModele() (Modele, error) {
 // EnregistrerTexte remplace l'objet, le corps et le plafond (les CHECK de la table vérifient les tailles et
 // le plafond).
 func (b *Base) EnregistrerTexte(objet, corps string, plafond int) error {
-	_, err := b.db.Exec(`UPDATE reglages SET modele_objet = ?, modele_corps = ?, plafond_brouillons = ? WHERE id = 1`, objet, corps, plafond)
+	_, err := b.db.Exec(`UPDATE reglages SET modele_objet = ?, modele_corps = ?, plafond_jour = ? WHERE id = 1`, objet, corps, plafond)
 	return err
 }
 

@@ -64,6 +64,7 @@ func (a *App) apparence() base.Reglages {
 // pageReglages : les données de la page Réglages.
 type pageReglages struct {
 	Titre                       string
+	Section                     string // V1.3 : "" (le menu), "apparence", "mail" ou "donnees"
 	Modes, Themes, Accents      []choix
 	TransparenceReduite         bool
 	Message, ErreurRestauration string
@@ -83,9 +84,32 @@ func (a *App) donneesReglages() pageReglages {
 		Accents: cocher(accents, r.Accent), TransparenceReduite: r.TransparenceReduite, Modele: m, GmailAdresse: a.gmail.Adresse}
 }
 
-// pageDesReglages : GET /reglages.
+// sections : les pages des Réglages (V1.3) et leur titre.
+var sections = map[string]string{"apparence": "Apparence", "mail": "Mail de candidature", "donnees": "Tes données"}
+
+// reglagesDe : les données de la page d'une section ("" : le menu).
+func (a *App) reglagesDe(section string) pageReglages {
+	p := a.donneesReglages()
+	p.Section = section
+	if t, ok := sections[section]; ok {
+		p.Titre = t
+	}
+	return p
+}
+
+// pageDesReglages : GET /reglages, le menu.
 func (a *App) pageDesReglages(w http.ResponseWriter, r *http.Request) {
-	a.rendre(w, http.StatusOK, "reglages", a.donneesReglages())
+	a.rendre(w, http.StatusOK, "reglages", a.reglagesDe(""))
+}
+
+// sectionDesReglages : GET /reglages/{section}.
+func (a *App) sectionDesReglages(w http.ResponseWriter, r *http.Request) {
+	section := r.PathValue("section")
+	if _, ok := sections[section]; !ok {
+		a.introuvable(w, r)
+		return
+	}
+	a.rendre(w, http.StatusOK, "reglages", a.reglagesDe(section))
 }
 
 // enregistrerReglages : POST /reglages. Une valeur inconnue (formulaire bricolé) est refusée, pas remplacée
@@ -104,7 +128,7 @@ func (a *App) enregistrerReglages(w http.ResponseWriter, r *http.Request) {
 		a.erreurInterne(w, err)
 		return
 	}
-	http.Redirect(w, r, "/reglages", http.StatusSeeOther)
+	http.Redirect(w, r, "/reglages/apparence", http.StatusSeeOther)
 }
 
 // nomExport : « candidatures-2026-12-08.json ». Le jour de Paris, comme partout dans l'app.
@@ -197,7 +221,7 @@ func (a *App) restaurer(w http.ResponseWriter, r *http.Request) {
 	_, nom, contenu, err := lireEnvoi(r)
 	var tropGros *http.MaxBytesError
 	refus := func(statut int, message string) {
-		p := a.donneesReglages()
+		p := a.reglagesDe("donnees")
 		p.ErreurRestauration = message
 		a.rendre(w, statut, "reglages", p)
 	}
@@ -231,7 +255,7 @@ func (a *App) restaurer(w http.ResponseWriter, r *http.Request) {
 		refus(http.StatusUnprocessableEntity, "Rien n'a été restauré : une ligne du fichier est invalide ("+raccourcir(err.Error(), 200)+").")
 		return
 	}
-	p := a.donneesReglages()
+	p := a.reglagesDe("donnees")
 	p.Message = fmt.Sprintf("%d candidature(s) restaurée(s).", n)
 	if len(sansFichier) > 0 {
 		p.Message += fmt.Sprintf(" %d pièce(s) jointe(s) laissée(s) de côté, leur fichier n'étant pas sur le disque : %s.",

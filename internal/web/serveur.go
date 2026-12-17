@@ -33,8 +33,8 @@ type Config struct {
 	Chercheur Chercheur
 	// Gmail : le compte où ranger les brouillons (V1.1). Adresse vide : pas de brouillons possibles.
 	Gmail brouillons.Compte
-	// Deposer : nil en vrai (brouillons.Deposer, par IMAP) ; un faux dans les tests.
-	Deposer func(context.Context, brouillons.Compte, []byte) error
+	// Ouvrir : la boîte des brouillons. nil en vrai (brouillons.OuvrirBoite, par IMAP) ; un faux dans les tests.
+	Ouvrir func(context.Context, brouillons.Compte) (Rangeur, error)
 }
 
 // App : l'état du site. Une seule par programme.
@@ -49,7 +49,7 @@ type App struct {
 	// V1.1 : la recherche d'entreprises et les brouillons Gmail (pistes.go).
 	chercheur    Chercheur
 	gmail        brouillons.Compte
-	deposer      func(context.Context, brouillons.Compte, []byte) error
+	ouvrir       func(context.Context, brouillons.Compte) (Rangeur, error)
 	recherche    recherche
 	brouillonsMu sync.Mutex
 	attente      sync.WaitGroup // les recherches en arrière-plan (les tests attendent leur fin)
@@ -92,13 +92,19 @@ func Nouveau(cfg Config) (http.Handler, error) {
 	a := &App{
 		base: cfg.Base, empreinte: empreinteMotDePasse(cfg.MotDePasse), maintenant: cfg.Maintenant,
 		limiteur: &Limiteur{}, pages: pages, statiques: statiques, pieces: dossier,
-		chercheur: cfg.Chercheur, gmail: cfg.Gmail, deposer: cfg.Deposer,
+		chercheur: cfg.Chercheur, gmail: cfg.Gmail, ouvrir: cfg.Ouvrir,
 	}
 	if a.chercheur == nil {
 		a.chercheur = pistes.NouveauNavigateur()
 	}
-	if a.deposer == nil {
-		a.deposer = brouillons.Deposer
+	if a.ouvrir == nil {
+		a.ouvrir = func(ctx context.Context, c brouillons.Compte) (Rangeur, error) {
+			b, err := brouillons.OuvrirBoite(ctx, c)
+			if err != nil {
+				return nil, err // jamais un *Boite nil dans l'interface : il ne vaudrait pas nil
+			}
+			return b, nil
+		}
 	}
 	if a.maintenant == nil {
 		a.maintenant = time.Now
@@ -127,6 +133,7 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /deconnexion", a.prive(a.seDeconnecter))
 	mux.Handle("GET /reglages", a.prive(a.pageDesReglages))
 	mux.Handle("POST /reglages", a.prive(a.enregistrerReglages))
+	mux.Handle("GET /reglages/{section}", a.prive(a.sectionDesReglages))
 	mux.Handle("POST /reglages/restaurer", a.prive(a.restaurer))
 	mux.Handle("GET /export.json", a.prive(a.exporterJSON))
 	mux.Handle("POST /reglages/modele", a.prive(a.enregistrerModele))

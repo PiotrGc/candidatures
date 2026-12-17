@@ -1,5 +1,5 @@
 // Tests du navigateur (S14, SSRF) et de l'API : une adresse interne n'est jamais ouverte, ni directement,
-// ni par une redirection ; les limites (HTTPS, redirections, taille, HTML, robots.txt) tiennent ; l'API
+// ni par une redirection ; les limites (HTTPS, redirections, taille, HTML) tiennent, robots.txt n'est jamais lu (V1.3) ; l'API
 // écarte les entreprises qui s'opposent à la prospection. Tous les serveurs sont locaux, les données fictives.
 package pistes
 
@@ -92,13 +92,12 @@ func TestRedirectionVersUneAdresseInterdite(t *testing.T) {
 
 func TestLimitesDuNavigateur(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/robots.txt", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("User-Agent") != Agent {
+	// V1.3, choix de Piotr : robots.txt n'est plus lu, et l'app se présente comme Chrome.
+	mux.HandleFunc("/robots.txt", func(w http.ResponseWriter, r *http.Request) { t.Error("robots.txt demandé") })
+	mux.HandleFunc("/page", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("User-Agent") != Agent || !strings.Contains(Agent, "Chrome/") {
 			t.Errorf("User-Agent : %q", r.Header.Get("User-Agent"))
 		}
-		fmt.Fprint(w, "User-agent: *\nDisallow: /prive\n\nUser-agent: AutreRobot\nDisallow: /\n")
-	})
-	mux.HandleFunc("/page", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, "<p>contact@atelier-nord.fr</p>")
 	})
@@ -107,7 +106,6 @@ func TestLimitesDuNavigateur(t *testing.T) {
 		w.Write([]byte(strings.Repeat("a", 3<<20)))
 	})
 	mux.HandleFunc("/image", func(w http.ResponseWriter, r *http.Request) { w.Header().Set("Content-Type", "image/png") })
-	mux.HandleFunc("/prive/x", func(w http.ResponseWriter, r *http.Request) { t.Error("robots.txt ignoré") })
 	sauts := 0
 	mux.HandleFunc("/boucle", func(w http.ResponseWriter, r *http.Request) {
 		sauts++
@@ -131,27 +129,11 @@ func TestLimitesDuNavigateur(t *testing.T) {
 	if _, _, err := nav.Lire(ctx, srv.URL+"/image"); !errors.Is(err, ErrPasDuHTML) {
 		t.Errorf("image : %v", err)
 	}
-	if _, _, err := nav.Lire(ctx, srv.URL+"/prive/x"); !errors.Is(err, ErrRobots) {
-		t.Errorf("chemin interdit par robots.txt : %v", err)
-	}
 	if _, _, err := nav.Lire(ctx, srv.URL+"/vers-http"); !errors.Is(err, ErrAdresseInterdite) {
 		t.Errorf("redirection vers http : %v", err)
 	}
 	if _, _, err := nav.Lire(ctx, srv.URL+"/boucle"); err == nil || !strings.Contains(err.Error(), "plus de 3 redirections") || sauts != 4 {
 		t.Errorf("redirections sans fin : %v, %d requêtes (attendu 4 : la page et 3 redirections)", err, sauts)
-	}
-}
-
-func TestLireRobots(t *testing.T) {
-	robots := "# commentaire\nUser-agent: *\nDisallow: /admin\nDisallow:\n\nUser-agent: candidatures\nUser-agent: autre\nDisallow: /tout\nAllow: /tout/public\n"
-	if got := LireRobots(robots, "candidatures"); len(got) != 1 || got[0] != "/tout" {
-		t.Errorf("groupe nommé : %v", got)
-	}
-	if got := LireRobots(robots, "inconnu"); len(got) != 1 || got[0] != "/admin" {
-		t.Errorf("groupe * : %v", got)
-	}
-	if got := LireRobots("", "candidatures"); len(got) != 0 {
-		t.Errorf("robots vide : %v", got)
 	}
 }
 
@@ -265,28 +247,5 @@ func TestJoli(t *testing.T) {
 		if got := Joli(avant); got != apres {
 			t.Errorf("Joli(%q) = %q, attendu %q", avant, got, apres)
 		}
-	}
-}
-
-// robots.txt en panne (5xx) : rien n'est permis sur ce site (RFC 9309), et il n'est demandé qu'une fois.
-func TestRobotsEnPanne(t *testing.T) {
-	demandes := 0
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/robots.txt" {
-			demandes++
-			http.Error(w, "panne", http.StatusServiceUnavailable)
-			return
-		}
-		t.Errorf("page lue malgré robots.txt en panne : %s", r.URL)
-	}))
-	defer srv.Close()
-	nav := nouveau(seulement(srv), srv.Client().Transport.(*http.Transport).TLSClientConfig, 0)
-	for _, chemin := range []string{"/", "/contact"} {
-		if _, _, err := nav.Lire(context.Background(), srv.URL+chemin); !errors.Is(err, ErrRobots) {
-			t.Errorf("%s : %v", chemin, err)
-		}
-	}
-	if demandes != 1 {
-		t.Errorf("robots.txt demandé %d fois", demandes)
 	}
 }

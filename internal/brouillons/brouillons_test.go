@@ -252,3 +252,25 @@ func TestAucunEnvoiDeMail(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// V1.3 : plusieurs brouillons sur une seule connexion, avec une seule identification.
+func TestBoitePlusieursBrouillons(t *testing.T) {
+	f := nouveauFaux(t)
+	b, err := OuvrirBoite(context.Background(), f.compte(f.motDePasse))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if err := b.Ranger([]byte(fmt.Sprintf("Subject: brouillon %d\r\n\r\nx", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.Fermer()
+	<-f.fini
+	if len(f.depots) != 3 || !strings.Contains(f.depots[2].message, "brouillon 2") {
+		t.Fatalf("dépôts : %+v", f.depots)
+	}
+	if strings.Join(f.commandes, ",") != "LOGIN,LIST,APPEND,APPEND,APPEND,LOGOUT" {
+		t.Errorf("commandes : %v", f.commandes)
+	}
+}

@@ -5,7 +5,7 @@
 */}}{{define "contenu"}}
 <header class="barre verre">
   <h1 class="nom">Chercher</h1>
-  {{template "onglets" "candidatures"}}
+  {{template "onglets" "chercher"}}
 </header>
 
 <main class="contenu etroit">
@@ -15,7 +15,7 @@
     <h2 id="t-recherche">Chercher des entreprises</h2>
     <p class="second">Des entreprises du numérique d'Île-de-France (3 salariés et plus), prises dans l'annuaire officiel des entreprises. Pour chacune, l'app cherche son site puis une adresse de recrutement ou de contact, jamais celle d'une personne. Chaque piste arrive dans tes candidatures, « à envoyer ».</p>
     {{with .Recherche}}{{if .EnCours}}
-    <p class="resultat" role="status">Recherche en cours ({{.Departement}}, page {{.Page}}) : {{.Vues}} entreprise(s) vue(s), {{.Trouvees}} piste(s) trouvée(s). L'app lit les sites lentement, poliment : compte 3 à 4 minutes par page. Une adresse est trouvée pour 1 entreprise sur 10 environ (beaucoup n'ont qu'un formulaire). <a href="/pistes">Recharger</a></p>
+    <p class="resultat" role="status">Recherche en cours ({{.Departement}}, page {{.Page}}) : {{.Vues}} entreprise(s) vue(s), {{.Trouvees}} piste(s) trouvée(s). L'app lit 20 sites à la fois : compte moins d'une minute par page. Une adresse est trouvée pour 1 entreprise sur 10 environ (beaucoup n'ont qu'un formulaire). <a href="/pistes">Recharger</a></p>
     {{else if .Departement}}
     <p class="resultat" role="status">Dernière recherche ({{.Departement}}, page {{.Page}}{{if .Pages}} sur {{.Pages}}{{end}}) : {{.Trouvees}} piste(s) trouvée(s), {{.SansAdresse}} sans site ni adresse utilisable, {{.Connues}} déjà connue(s).{{if .Erreur}} {{.Erreur}}{{end}}</p>
     {{end}}{{end}}
@@ -28,8 +28,8 @@
       <div class="cote-a-cote">
         <label class="champ"><span>À partir de la page (25 entreprises par page)</span>
           <input name="page" type="number" min="1" max="400" value="{{.Page}}" required></label>
-        <label class="champ"><span>Nombre de pages (1 à 5)</span>
-          <input name="pages" type="number" min="1" max="5" value="3" required></label>
+        <label class="champ"><span>Nombre de pages (1 à 20)</span>
+          <input name="pages" type="number" min="1" max="20" value="10" required></label>
       </div>
       <button type="submit" class="bouton plein"{{if .Recherche.EnCours}} disabled{{end}}>Chercher</button>
     </form>
@@ -38,12 +38,13 @@
   <section class="bloc" id="brouillons" aria-labelledby="t-brouillons">
     <h2 id="t-brouillons">Brouillons Gmail</h2>
     <p>{{.SansBrouillon}} piste(s) en attente de brouillon. Aujourd'hui : {{.DuJour}} brouillon(s) sur {{.Plafond}} au plus.</p>
+    {{if .Recherche.Preparation}}<p class="resultat" role="status">Préparation en cours : {{.Recherche.Prepares}} brouillon(s) rangé(s) sur {{.Recherche.APreparer}}. <a href="/pistes#brouillons">Recharger</a></p>{{end}}
     {{if .Manque}}
     <p class="second">Pour préparer des brouillons, il manque :</p>
     <ul>{{range .Manque}}<li>{{.}}</li>{{end}}</ul>
     {{else}}
     <form method="post" action="/pistes/brouillons">
-      <button class="bouton plein"{{if or (eq .Restant 0) (eq .SansBrouillon 0)}} disabled{{end}}>Préparer {{if lt .Restant .SansBrouillon}}{{.Restant}}{{else}}{{.SansBrouillon}}{{end}} brouillon(s)</button>
+      <button class="bouton plein"{{if or (eq .Restant 0) (eq .SansBrouillon 0) .Recherche.Preparation}} disabled{{end}}>Préparer {{if lt .Restant .SansBrouillon}}{{.Restant}}{{else}}{{.SansBrouillon}}{{end}} brouillon(s)</button>
     </form>
     {{end}}
     <p class="second">L'app n'envoie jamais de mail. Elle range chaque brouillon (ton modèle et ton CV) dans Gmail : relis-le, ajoute un mot sur l'entreprise si tu veux, envoie-le, puis marque la candidature « Envoyée » ; la relance à J+10 suit.</p>

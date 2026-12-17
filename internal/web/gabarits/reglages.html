@@ -1,14 +1,28 @@
 {{/*
-  Les réglages (V0.4) : l'apparence, l'export des données et la restauration d'un export.
-  Reçoit une pageReglages (reglages.go). Chaque aperçu de thème porte son propre data-theme : il prend les
-  couleurs de ce thème (app.css), quel que soit celui de la page.
+  Les réglages (V0.4). Depuis la V1.3 (demande de Piotr : « un vrai menu »), /reglages est un menu de trois
+  entrées, et chaque section a sa page : /reglages/apparence, /reglages/mail, /reglages/donnees.
+  Reçoit une pageReglages (reglages.go) ; .Section vide : le menu. Chaque aperçu de thème porte son propre
+  data-theme : il prend les couleurs de ce thème (app.css), quel que soit celui de la page.
 */}}{{define "contenu"}}
 <header class="barre verre">
-  <h1 class="nom">Réglages</h1>
+  <h1 class="nom">{{.Titre}}</h1>
   {{template "onglets" "reglages"}}
 </header>
 
 <main class="contenu etroit">
+  {{if not .Section}}
+  <nav aria-label="Réglages">
+    <ul class="menu-reglages">
+      <li><a href="/reglages/apparence"><span><strong>Apparence</strong><small>Mode, thème, accent, transparence</small></span></a></li>
+      <li><a href="/reglages/mail"><span><strong>Mail de candidature</strong><small>Objet, texte, CV, brouillons par jour{{if .Modele.CVNom}} · CV : {{.Modele.CVNom}}{{end}}</small></span></a></li>
+      <li><a href="/reglages/donnees"><span><strong>Tes données</strong><small>Exporter, restaurer, importer la note Obsidian</small></span></a></li>
+    </ul>
+  </nav>
+  {{else}}
+  <p class="retour"><a href="/reglages">‹ Réglages</a></p>
+  {{end}}
+
+  {{if eq .Section "apparence"}}
   <form method="post" action="/reglages" class="reglages">
     <section class="bloc" aria-labelledby="t-apparence">
       <h2 id="t-apparence">Apparence</h2>
@@ -36,7 +50,9 @@
       <button type="submit" class="bouton plein">Enregistrer</button>
     </section>
   </form>
+  {{end}}
 
+  {{if eq .Section "mail"}}
   <section class="bloc" id="modele" aria-labelledby="t-modele">
     <h2 id="t-modele">Modèle de mail</h2>
     {{if .ErreurModele}}<p class="erreur" role="alert">{{.ErreurModele}}</p>{{end}}
@@ -46,11 +62,11 @@
         <input name="objet" value="{{.Modele.Objet}}" maxlength="200" required></label>
       <label class="champ"><span>Texte</span>
         <textarea name="corps" rows="12" maxlength="5000" required>{{.Modele.Corps}}</textarea></label>
-      <label class="champ"><span>Brouillons par jour, au plus (20 à 30 pour une adresse neuve)</span>
-        <input name="plafond" type="number" min="1" max="30" value="{{.Modele.Plafond}}" required></label>
+      <label class="champ"><span>Brouillons par jour, au plus (1 à 450)</span>
+        <input name="plafond" type="number" min="1" max="450" value="{{.Modele.Plafond}}" required></label>
       <button type="submit" class="bouton plein">Enregistrer le modèle</button>
     </form>
-    <form class="joindre" method="post" action="/reglages/cv#modele" enctype="multipart/form-data">
+    <form class="joindre" method="post" action="/reglages/cv" enctype="multipart/form-data">
       <label class="depot">
         <span class="cache">CV en PDF</span>
         <input type="file" name="fichier" accept=".pdf,application/pdf" required data-taille-max="10485760">
@@ -59,7 +75,9 @@
       <button type="submit" class="bouton second-plan">Envoyer le CV</button>
     </form>
   </section>
+  {{end}}
 
+  {{if eq .Section "donnees"}}
   <section class="bloc" id="export" aria-labelledby="t-export">
     <h2 id="t-export">Tes données</h2>
     <p class="second">Tout ce que contient l'app, à garder ou à ouvrir ailleurs. Le JSON a tout (historique et liste des pièces jointes compris) et se restaure ; le CSV s'ouvre dans un tableur, une ligne par candidature. Les fichiers des pièces jointes n'y sont pas : ils sont dans la sauvegarde du homelab.</p>
@@ -69,12 +87,18 @@
     </div>
   </section>
 
+  <section class="bloc" id="importer" aria-labelledby="t-importer">
+    <h2 id="t-importer">Importer la note Obsidian</h2>
+    <p class="second">Les lignes de ton ancien tableau « Suivi candidatures ». Un import n'ajoute que ce qui manque.</p>
+    <a class="bouton second-plan" href="/importer">Importer</a>
+  </section>
+
   <section class="bloc" id="restaurer" aria-labelledby="t-restaurer">
     <h2 id="t-restaurer">Restaurer un export</h2>
     {{if .Message}}<p class="resultat" role="status">{{.Message}}</p>{{end}}
     {{if .ErreurRestauration}}<p class="erreur" role="alert">{{.ErreurRestauration}}</p>{{end}}
     <p class="second">Seulement dans une app vide : une restauration ne mélange jamais deux jeux de données. Tout est vérifié avant d'écrire ; une seule ligne fausse, et rien n'est restauré.</p>
-    <form class="joindre" method="post" action="/reglages/restaurer#restaurer" enctype="multipart/form-data">
+    <form class="joindre" method="post" action="/reglages/restaurer" enctype="multipart/form-data">
       <label class="depot">
         <span class="cache">Fichier d'export</span>
         <input type="file" name="fichier" accept=".json,application/json" required data-taille-max="10485760">
@@ -83,5 +107,6 @@
       <button type="submit" class="bouton second-plan">Restaurer</button>
     </form>
   </section>
+  {{end}}
 </main>
 {{end}}

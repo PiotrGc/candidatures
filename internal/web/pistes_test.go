@@ -67,11 +67,34 @@ func (fauxChercheur) Lire(_ context.Context, adresse string) (string, *url.URL, 
 
 // fauxGmail : un dépôt qui note les brouillons au lieu de les ranger.
 type fauxGmail struct {
-	mu       sync.Mutex
-	messages []*mail.Message
+	mu         sync.Mutex
+	messages   []*mail.Message
+	ouvertures int
+	fermee     bool
+	retenue    chan struct{} // non nil : chaque brouillon attend un signal (une préparation qui dure)
 }
 
-func (f *fauxGmail) deposer(_ context.Context, _ brouillons.Compte, msg []byte) error {
+// ouvrir : la fausse boîte, ouverte une fois par préparation (comme brouillons.OuvrirBoite).
+func (f *fauxGmail) ouvrir(context.Context, brouillons.Compte) (Rangeur, error) {
+	f.mu.Lock()
+	f.ouvertures++
+	f.fermee = false
+	f.mu.Unlock()
+	return f, nil
+}
+
+func (f *fauxGmail) Fermer() { f.mu.Lock(); f.fermee = true; f.mu.Unlock() }
+
+func (f *fauxGmail) Ranger(msg []byte) error {
+	if f.retenue != nil {
+		<-f.retenue
+	}
+	f.mu.Lock()
+	fermee := f.fermee
+	f.mu.Unlock()
+	if fermee {
+		return errors.New("boîte déjà fermée")
+	}
 	m, err := mail.ReadMessage(bytes.NewReader(msg))
 	if err != nil {
 		return err
@@ -85,7 +108,7 @@ func (f *fauxGmail) deposer(_ context.Context, _ brouillons.Compte, msg []byte) 
 func avecPistes(g *fauxGmail, gmail bool) func(*Config) {
 	return func(cfg *Config) {
 		cfg.Chercheur = fauxChercheur{}
-		cfg.Deposer = g.deposer
+		cfg.Ouvrir = g.ouvrir
 		if gmail {
 			cfg.Gmail = brouillons.Compte{Serveur: "imap.example:993", Adresse: "piotr.test@gmail.com", MotDePasse: "abcdabcdabcdabcd"}
 		}
@@ -110,6 +133,19 @@ func (e *essai) chercherEtAttendre3(dep, page, pages string) reponse {
 	return reponse{}
 }
 
+// preparerEtAttendre lance la préparation des brouillons (en arrière-plan depuis la V1.3) et attend sa fin.
+func (e *essai) preparerEtAttendre() reponse {
+	e.t.Helper()
+	attendre(e.t, "POST /pistes/brouillons", e.post("/pistes/brouillons", nil), http.StatusSeeOther, "/pistes")
+	for debut := time.Now(); time.Since(debut) < 5*time.Second; time.Sleep(20 * time.Millisecond) {
+		if r := e.get("/pistes"); !strings.Contains(r.corps, "Préparation en cours") {
+			return r
+		}
+	}
+	e.t.Fatal("la préparation des brouillons ne finit pas")
+	return reponse{}
+}
+
 // envoyerFichierA : un fichier envoyé comme un formulaire multipart (le champ « fichier »).
 func (e *essai) envoyerFichierA(chemin, nom string, contenu []byte) reponse {
 	e.t.Helper()
@@ -128,8 +164,8 @@ var cvFictif = []byte("%PDF-1.7\n% CV fictif de test\n%%EOF\n")
 func (e *essai) reglerModele(plafond string) {
 	e.t.Helper()
 	attendre(e.t, "modèle", e.post("/reglages/modele", url.Values{"objet": {"Candidature en alternance – {entreprise}"},
-		"corps": {"Bonjour,\r\n\r\nJe serais ravi de la faire chez {entreprise}.\r\n\r\nPiotr"}, "plafond": {plafond}}), http.StatusSeeOther, "/reglages#modele")
-	attendre(e.t, "CV", e.envoyerFichierA("/reglages/cv", "CV Piotr.pdf", cvFictif), http.StatusSeeOther, "/reglages#modele")
+		"corps": {"Bonjour,\r\n\r\nJe serais ravi de la faire chez {entreprise}.\r\n\r\nPiotr"}, "plafond": {plafond}}), http.StatusSeeOther, "/reglages/mail")
+	attendre(e.t, "CV", e.envoyerFichierA("/reglages/cv", "CV Piotr.pdf", cvFictif), http.StatusSeeOther, "/reglages/mail")
 }
 
 func TestRecherche(t *testing.T) {
@@ -168,7 +204,7 @@ func TestRecherche(t *testing.T) {
 	// Trois pages d'un coup : la page de départ, puis les suivantes (les mêmes entreprises ici : déjà connues).
 	r = e.chercherEtAttendre3("92", "2", "3")
 	contient(t, "trois pages", r, "page 4 sur 7", "0 piste(s) trouvée(s), 3 sans site ni adresse utilisable, 12 déjà connue(s)")
-	for _, n := range []string{"0", "6", "x"} {
+	for _, n := range []string{"0", "21", "x"} {
 		if r := e.post("/pistes", url.Values{"departement": {"92"}, "page": {"1"}, "pages": {n}}); r.statut != http.StatusBadRequest {
 			t.Errorf("%s pages : %d", n, r.statut)
 		}
@@ -187,8 +223,10 @@ func TestBrouillonsEtPlafond(t *testing.T) {
 	e.reglerModele("3")
 	contient(t, "page des pistes", e.get("/pistes"), "4 piste(s) en attente de brouillon", "0 brouillon(s) sur 3", "Préparer 3 brouillon(s)")
 
-	attendre(t, "brouillons", e.post("/pistes/brouillons", nil), http.StatusSeeOther, "/pistes")
-	contient(t, "annonce", e.get("/pistes"), "3 brouillon(s) rangé(s) dans Gmail")
+	contient(t, "annonce", e.preparerEtAttendre(), "3 brouillon(s) rangé(s) dans Gmail")
+	if g.ouvertures != 1 {
+		t.Errorf("boîte ouverte %d fois pour 3 brouillons, attendu 1", g.ouvertures)
+	}
 	if len(g.messages) != 3 {
 		t.Fatalf("%d brouillons, attendu 3", len(g.messages))
 	}
@@ -200,8 +238,7 @@ func TestBrouillonsEtPlafond(t *testing.T) {
 		}
 	}
 	// Le 4e : plafond atteint, rien de déposé, même depuis la fiche.
-	attendre(t, "brouillons, encore", e.post("/pistes/brouillons", nil), http.StatusSeeOther, "/pistes")
-	contient(t, "plafond", e.get("/pistes"), "Le plafond de brouillons du jour est atteint")
+	contient(t, "plafond", e.preparerEtAttendre(), "Le plafond de brouillons du jour est atteint")
 	reste, _ := e.base.PistesSansBrouillon(10)
 	if len(reste) != 1 {
 		t.Fatalf("pistes sans brouillon : %+v", reste)
@@ -238,8 +275,7 @@ func TestBrouillonsIncomplets(t *testing.T) {
 	r := e.get("/pistes")
 	contient(t, "ce qui manque", r, "l&#39;adresse Gmail", "le modèle de mail", "ton CV en PDF")
 	absent(t, "ce qui manque", r, `action="/pistes/brouillons"`)
-	e.post("/pistes/brouillons", nil)
-	contient(t, "refus", e.get("/pistes"), "Il manque le modèle de mail")
+	contient(t, "refus", e.preparerEtAttendre(), "Il manque le modèle de mail")
 	if len(g.messages) != 0 {
 		t.Errorf("%d brouillons sans configuration", len(g.messages))
 	}
@@ -250,7 +286,7 @@ func TestModeleRefuse(t *testing.T) {
 	e.connecter()
 	for nom, champs := range map[string]url.Values{
 		"plafond 0":          {"objet": {"o"}, "corps": {"c"}, "plafond": {"0"}},
-		"plafond 31":         {"objet": {"o"}, "corps": {"c"}, "plafond": {"31"}},
+		"plafond 451":        {"objet": {"o"}, "corps": {"c"}, "plafond": {"451"}},
 		"plafond illisible":  {"objet": {"o"}, "corps": {"c"}, "plafond": {"vingt"}},
 		"objet sur 2 lignes": {"objet": {"o\r\nBcc: x@y.fr"}, "corps": {"c"}, "plafond": {"20"}},
 		"corps trop long":    {"objet": {"o"}, "corps": {strings.Repeat("a", 5001)}, "plafond": {"20"}},
@@ -274,7 +310,7 @@ func TestModeleRefuse(t *testing.T) {
 	if len(e.ranges()) != 1 {
 		t.Errorf("fichiers rangés : %v", e.ranges())
 	}
-	contient(t, "réglages", e.get("/reglages"), "CV actuel : cv2.pdf")
+	contient(t, "réglages", e.get("/reglages/mail"), "CV actuel : cv2.pdf")
 }
 
 func TestPistesSansConnexionNiAutreOrigine(t *testing.T) {
@@ -293,5 +329,56 @@ func TestPistesSansConnexionNiAutreOrigine(t *testing.T) {
 	}
 	if cs, _ := e.base.Lister(); len(cs) != 0 || len(g.messages) != 0 {
 		t.Errorf("écrit sans droit : %d candidatures, %d brouillons", len(cs), len(g.messages))
+	}
+}
+
+// chercheurLent : 30 entreprises, chaque page lue en 20 ms ; il note combien de pages sont lues en même temps.
+type chercheurLent struct {
+	enCours, maxi atomic.Int64
+}
+
+func (c *chercheurLent) Entreprises(_ context.Context, _ string, _ int) ([]pistes.Entreprise, int, error) {
+	var es []pistes.Entreprise
+	for i := range 30 {
+		es = append(es, pistes.Entreprise{Siren: fmt.Sprintf("2000000%02d", i), Nom: fmt.Sprintf("Lent %d", i), Ville: "Paris"})
+	}
+	return es, 1, nil
+}
+
+func (c *chercheurLent) Lire(context.Context, string) (string, *url.URL, error) {
+	n := c.enCours.Add(1)
+	for m := c.maxi.Load(); n > m && !c.maxi.CompareAndSwap(m, n); m = c.maxi.Load() {
+	}
+	time.Sleep(20 * time.Millisecond)
+	c.enCours.Add(-1)
+	return "", nil, errors.New("introuvable")
+}
+
+// V1.3 : les sites sont lus en parallèle (comme le script de Piotr), jamais plus de sitesEnParallele à la fois.
+func TestRechercheEnParallele(t *testing.T) {
+	lent := &chercheurLent{}
+	e := nouvelEssai(t, func(cfg *Config) { cfg.Chercheur = lent })
+	e.connecter()
+	contient(t, "fin", e.chercherEtAttendre("92", "1"), "30 sans site ni adresse utilisable")
+	if m := lent.maxi.Load(); m < 2 || m > sitesEnParallele {
+		t.Errorf("%d pages lues en même temps, attendu entre 2 et %d", m, sitesEnParallele)
+	}
+}
+
+// V1.3 : une seule préparation à la fois ; une seconde demande, pendant qu'elle tourne, est refusée.
+func TestPreparationUneSeuleFois(t *testing.T) {
+	g := &fauxGmail{retenue: make(chan struct{})}
+	e := nouvelEssai(t, avecPistes(g, true))
+	e.connecter()
+	e.chercherEtAttendre("92", "1")
+	e.reglerModele("3")
+	attendre(t, "première", e.post("/pistes/brouillons", nil), http.StatusSeeOther, "/pistes")
+	contient(t, "en cours", e.get("/pistes"), "Préparation en cours")
+	attendre(t, "seconde", e.post("/pistes/brouillons", nil), http.StatusSeeOther, "/pistes")
+	contient(t, "refus", e.get("/pistes"), "déjà en préparation")
+	close(g.retenue)
+	contient(t, "fin", e.preparerEtAttendre(), "brouillon")
+	if len(g.messages) != 3 {
+		t.Errorf("%d brouillons, attendu 3 (une seule préparation)", len(g.messages))
 	}
 }

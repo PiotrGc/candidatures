@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/PiotrGc/candidatures/internal/base"
@@ -25,6 +26,13 @@ import (
 	"github.com/PiotrGc/candidatures/internal/pieces"
 	"github.com/PiotrGc/candidatures/internal/pistes"
 )
+
+// Rangeur : la boîte des brouillons, ouverte une fois pour toute une préparation (brouillons.Boite ; un faux
+// dans les tests).
+type Rangeur interface {
+	Ranger(message []byte) error
+	Fermer()
+}
 
 // Chercheur : ce qui cherche des entreprises et lit leurs pages (pistes.Navigateur ; un faux dans les tests).
 type Chercheur interface {
@@ -40,6 +48,9 @@ type recherche struct {
 	page, pages                          int
 	vues, trouvees, sansAdresse, connues int
 	erreur, annonce                      string // annonce : un message à montrer une fois (brouillons, refus)
+	// V1.3 : la préparation des brouillons, en arrière-plan (jusqu'à 450).
+	preparation         bool
+	prepares, aPreparer int
 }
 
 // etatRecherche : une copie de l'état, pour la page.
@@ -49,12 +60,15 @@ type etatRecherche struct {
 	Page, Pages                          int
 	Vues, Trouvees, SansAdresse, Connues int
 	Erreur                               string
+	Preparation                          bool // des brouillons en cours de préparation
+	Prepares, APreparer                  int
 }
 
 func (r *recherche) copie() etatRecherche {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return etatRecherche{r.enCours, r.departement, r.page, r.pages, r.vues, r.trouvees, r.sansAdresse, r.connues, r.erreur}
+	return etatRecherche{r.enCours, r.departement, r.page, r.pages, r.vues, r.trouvees, r.sansAdresse, r.connues, r.erreur,
+		r.preparation, r.prepares, r.aPreparer}
 }
 
 // annoncer garde un message pour la prochaine visite de /pistes ; prendreAnnonce le rend, une seule fois.
@@ -115,15 +129,18 @@ func (a *App) manque(m base.Modele) []string {
 		l = append(l, "l'adresse Gmail et son mot de passe d'application (dans le homelab : -gmail-adresse et son secret)")
 	}
 	if strings.TrimSpace(m.Objet) == "" || strings.TrimSpace(m.Corps) == "" {
-		l = append(l, "le modèle de mail (Réglages)")
+		l = append(l, "le modèle de mail (Réglages > Mail de candidature)")
 	}
 	if m.CVFichier == "" {
-		l = append(l, "ton CV en PDF (Réglages)")
+		l = append(l, "ton CV en PDF (Réglages > Mail de candidature)")
 	}
 	return l
 }
 
-// lancerRecherche : POST /pistes. Lance la recherche de 1 à 5 pages de résultats (25 entreprises chacune)
+// pagesMax : les pages de 25 entreprises d'une recherche (V1.3 : 20, la recherche étant 20 fois plus rapide).
+const pagesMax = 20
+
+// lancerRecherche : POST /pistes. Lance la recherche de 1 à pagesMax pages de résultats (25 entreprises chacune)
 // pour un département, en arrière-plan. Une seule à la fois : une seconde demande est refusée.
 func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 	dep := r.PostFormValue("departement")
@@ -136,8 +153,8 @@ func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 	for _, d := range pistes.DepartementsIDF {
 		valide = valide || d == dep
 	}
-	if !valide || err != nil || page < 1 || page > 400 || errN != nil || nombre < 1 || nombre > 5 {
-		a.erreur(w, http.StatusBadRequest, "Recherche impossible", "Choisis un département d'Île-de-France, une page entre 1 et 400, et de 1 à 5 pages.")
+	if !valide || err != nil || page < 1 || page > 400 || errN != nil || nombre < 1 || nombre > pagesMax {
+		a.erreur(w, http.StatusBadRequest, "Recherche impossible", fmt.Sprintf("Choisis un département d'Île-de-France, une page entre 1 et 400, et de 1 à %d pages.", pagesMax))
 		return
 	}
 	a.recherche.mu.Lock()
@@ -183,65 +200,104 @@ func (a *App) chercher(dep string, premiere, nombre int) {
 	}
 }
 
-// examiner : les entreprises d'une page, une à une. false si la base ne répond plus (on arrête tout).
+// sitesEnParallele : les entreprises examinées en même temps (V1.3, comme le script de Piotr : 20).
+const sitesEnParallele = 20
+
+// examiner : les entreprises d'une page, sitesEnParallele à la fois. false si la base ne répond plus ou si le
+// délai de la recherche est passé (on arrête tout).
 func (a *App) examiner(ctx context.Context, es []pistes.Entreprise) bool {
+	var attente sync.WaitGroup
+	var panne atomic.Bool
+	places := make(chan struct{}, sitesEnParallele)
 	for _, e := range es {
-		if ctx.Err() != nil { // le délai de la recherche est passé : on s'arrête, sans fausser les comptes
-			a.recherche.mu.Lock()
-			a.recherche.erreur = "Recherche arrêtée au bout de 40 minutes : relance-la à partir de cette page."
-			a.recherche.mu.Unlock()
-			return false
+		if ctx.Err() != nil || panne.Load() {
+			break
 		}
-		connue, err := a.base.SirenConnu(e.Siren)
-		if err != nil {
-			log.Printf("recherche : %v", err)
-			a.recherche.mu.Lock()
-			a.recherche.erreur = "La base ne répond plus : recherche arrêtée."
-			a.recherche.mu.Unlock()
-			return false
-		}
-		resultat := &a.recherche.connues
-		if !connue {
-			resultat = &a.recherche.sansAdresse
-			if p, ok := pistes.TrouverPiste(ctx, a.chercheur, e); ok {
-				cand := c.Candidature{Entreprise: p.Nom, Poste: "Candidature spontanée", Type: c.Alternance,
-					Statut: c.AEnvoyer, Lien: p.Site, Lieu: p.Ville, Source: "Recherche d'entreprises"}
-				switch _, err := a.base.AjouterPiste(cand, base.Piste{Siren: p.Siren, Adresse: p.Adresse, Page: p.Page}); {
-				case err == nil:
-					resultat = &a.recherche.trouvees
-				case errors.Is(err, base.ErrDoublon):
-					resultat = &a.recherche.connues
-				default:
-					log.Printf("recherche : piste refusée : %v", err)
-				}
+		places <- struct{}{}
+		attente.Go(func() {
+			defer func() { <-places }()
+			if !a.examinerUne(ctx, e) {
+				panne.Store(true)
+			}
+		})
+	}
+	attente.Wait()
+	if ctx.Err() != nil { // le délai de la recherche est passé : on s'arrête, sans fausser les comptes
+		a.recherche.mu.Lock()
+		a.recherche.erreur = "Recherche arrêtée au bout de 40 minutes : relance-la à partir de cette page."
+		a.recherche.mu.Unlock()
+		return false
+	}
+	return !panne.Load()
+}
+
+// examinerUne : une entreprise. Son site est lu seulement si elle n'est pas déjà connue. false si la base
+// ne répond plus.
+func (a *App) examinerUne(ctx context.Context, e pistes.Entreprise) bool {
+	connue, err := a.base.SirenConnu(e.Siren)
+	if err != nil {
+		log.Printf("recherche : %v", err)
+		a.recherche.mu.Lock()
+		a.recherche.erreur = "La base ne répond plus : recherche arrêtée."
+		a.recherche.mu.Unlock()
+		return false
+	}
+	resultat := &a.recherche.connues
+	if !connue {
+		resultat = &a.recherche.sansAdresse
+		if p, ok := pistes.TrouverPiste(ctx, a.chercheur, e); ok && ctx.Err() == nil {
+			cand := c.Candidature{Entreprise: p.Nom, Poste: "Candidature spontanée", Type: c.Alternance,
+				Statut: c.AEnvoyer, Lien: p.Site, Lieu: p.Ville, Source: "Recherche d'entreprises"}
+			switch _, err := a.base.AjouterPiste(cand, base.Piste{Siren: p.Siren, Adresse: p.Adresse, Page: p.Page}); {
+			case err == nil:
+				resultat = &a.recherche.trouvees
+			case errors.Is(err, base.ErrDoublon):
+				resultat = &a.recherche.connues
+			default:
+				log.Printf("recherche : piste refusée : %v", err)
 			}
 		}
-		a.recherche.mu.Lock()
-		a.recherche.vues++
-		*resultat++
-		a.recherche.mu.Unlock()
 	}
+	a.recherche.mu.Lock()
+	a.recherche.vues++
+	*resultat++
+	a.recherche.mu.Unlock()
 	return true
 }
 
-// preparerBrouillons : POST /pistes/brouillons. Range les brouillons des pistes « à envoyer » qui n'en ont
-// pas, au plus ce qui reste du plafond du jour.
+// preparerBrouillons : POST /pistes/brouillons. Lance, en arrière-plan, la préparation des brouillons des pistes
+// « à envoyer » qui n'en ont pas, au plus ce qui reste du plafond du jour (450 au plus : plusieurs minutes).
+// Une seule à la fois ; la page des pistes montre où elle en est.
 func (a *App) preparerBrouillons(w http.ResponseWriter, r *http.Request) {
-	// Jusqu'à 30 brouillons, chacun avec son CV : plus que les 30 s d'écriture du serveur. Et sans le
-	// contexte de la requête : si le navigateur part en route, un brouillon rangé est quand même noté
-	// (sinon il serait refait, en double, la fois suivante). Relecture Go, V1.1.
-	allongerDelais(w, 5*time.Minute)
-	fait, err := a.brouillons(context.WithoutCancel(r.Context()), 0)
-	switch {
-	case err != nil && fait == 0:
-		a.recherche.annoncer(phrase(err))
-	case err != nil:
-		a.recherche.annoncer(fmt.Sprintf("%d brouillon(s) rangé(s), puis arrêt : %s", fait, err))
-	case fait == 0:
-		a.recherche.annoncer("Aucun brouillon à préparer : pas de piste en attente.")
-	default:
-		a.recherche.annoncer(fmt.Sprintf("%d brouillon(s) rangé(s) dans Gmail. Relis-les et envoie-les depuis Gmail, puis marque chaque candidature « envoyée ».", fait))
+	a.recherche.mu.Lock()
+	if a.recherche.preparation {
+		a.recherche.annonce = "Des brouillons sont déjà en préparation : attends qu'ils soient finis."
+		a.recherche.mu.Unlock()
+		http.Redirect(w, r, "/pistes", http.StatusSeeOther)
+		return
 	}
+	a.recherche.preparation, a.recherche.prepares, a.recherche.aPreparer = true, 0, 0
+	a.recherche.mu.Unlock()
+	a.attente.Add(1)
+	go func() {
+		defer a.attente.Done()
+		// Sans le contexte de la requête : la préparation continue après la réponse. Un brouillon rangé est
+		// noté aussitôt (sinon il serait refait, en double, la fois suivante).
+		fait, err := a.brouillons(context.Background(), 0)
+		a.recherche.mu.Lock()
+		a.recherche.preparation = false
+		a.recherche.mu.Unlock()
+		switch {
+		case err != nil && fait == 0:
+			a.recherche.annoncer(phrase(err))
+		case err != nil:
+			a.recherche.annoncer(fmt.Sprintf("%d brouillon(s) rangé(s), puis arrêt : %s", fait, err))
+		case fait == 0:
+			a.recherche.annoncer("Aucun brouillon à préparer : pas de piste en attente.")
+		default:
+			a.recherche.annoncer(fmt.Sprintf("%d brouillon(s) rangé(s) dans Gmail. Relis-les et envoie-les depuis Gmail, puis marque chaque candidature « envoyée ».", fait))
+		}
+	}()
 	http.Redirect(w, r, "/pistes", http.StatusSeeOther)
 }
 
@@ -319,6 +375,15 @@ func (a *App) brouillons(ctx context.Context, id int64) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	boite, err := a.ouvrir(ctx, a.gmail)
+	if err != nil {
+		log.Printf("brouillons : %v", err)
+		return 0, err
+	}
+	defer boite.Fermer()
+	a.recherche.mu.Lock()
+	a.recherche.aPreparer = len(ps)
+	a.recherche.mu.Unlock()
 	fait := 0
 	for _, p := range ps {
 		cand, err := a.base.Obtenir(p.CandidatureID)
@@ -333,7 +398,7 @@ func (a *App) brouillons(ctx context.Context, id int64) (int, error) {
 		if err != nil {
 			return fait, err
 		}
-		if err := a.deposer(ctx, a.gmail, msg); err != nil {
+		if err := boite.Ranger(msg); err != nil {
 			log.Printf("brouillon de la candidature n°%d : %v", p.CandidatureID, err)
 			return fait, err
 		}
@@ -341,6 +406,9 @@ func (a *App) brouillons(ctx context.Context, id int64) (int, error) {
 			return fait, err
 		}
 		fait++
+		a.recherche.mu.Lock()
+		a.recherche.prepares = fait
+		a.recherche.mu.Unlock()
 	}
 	return fait, nil
 }
@@ -360,8 +428,8 @@ func (a *App) enregistrerModele(w http.ResponseWriter, r *http.Request) {
 	corps := strings.ReplaceAll(r.PostFormValue("corps"), "\r\n", "\n")
 	plafond, err := strconv.Atoi(r.PostFormValue("plafond"))
 	switch {
-	case err != nil || plafond < 1 || plafond > 30:
-		a.refusReglages(w, "Le plafond va de 1 à 30 brouillons par jour (20 à 30 au plus pour une adresse neuve).")
+	case err != nil || plafond < 1 || plafond > 450:
+		a.refusReglages(w, "Le plafond va de 1 à 450 brouillons par jour.")
 	case strings.ContainsAny(objet, "\r\n") || len([]rune(objet)) > 200:
 		a.refusReglages(w, "L'objet tient sur une ligne, 200 caractères au plus.")
 	case len([]rune(corps)) > 5000:
@@ -371,7 +439,7 @@ func (a *App) enregistrerModele(w http.ResponseWriter, r *http.Request) {
 			a.erreurInterne(w, err)
 			return
 		}
-		http.Redirect(w, r, "/reglages#modele", http.StatusSeeOther)
+		http.Redirect(w, r, "/reglages/mail", http.StatusSeeOther)
 	}
 }
 
@@ -407,12 +475,12 @@ func (a *App) envoyerCV(w http.ResponseWriter, r *http.Request) {
 	if ancien != "" {
 		a.effacerFichiers([]string{ancien})
 	}
-	http.Redirect(w, r, "/reglages#modele", http.StatusSeeOther)
+	http.Redirect(w, r, "/reglages/mail", http.StatusSeeOther)
 }
 
 // refusReglages : la page Réglages, avec le refus d'un réglage du modèle.
 func (a *App) refusReglages(w http.ResponseWriter, message string) {
-	p := a.donneesReglages()
+	p := a.reglagesDe("mail")
 	p.ErreurModele = message
 	a.rendre(w, http.StatusUnprocessableEntity, "reglages", p)
 }

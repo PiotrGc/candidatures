@@ -58,8 +58,9 @@ test('ajouter, envoyer, joindre un PDF, supprimer', async ({ page }, info) => {
   const [telechargement] = await Promise.all([page.waitForEvent('download'), lien.click()]);
   expect(fs.readFileSync(await telechargement.path())).toEqual(pdf);
 
-  // L'export JSON la contient.
+  // L'export JSON la contient (V1.3 : dans Réglages, « Tes données »).
   await page.goto('/reglages');
+  await page.getByRole('link', { name: /Tes données/ }).click();
   const [exportJSON] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Exporter en JSON' }).click()]);
   const donnees = JSON.parse(fs.readFileSync(await exportJSON.path(), 'utf8'));
   expect(donnees.candidatures.map((c) => c.entreprise)).toContain(entreprise);
@@ -73,7 +74,7 @@ test('ajouter, envoyer, joindre un PDF, supprimer', async ({ page }, info) => {
 });
 
 test('changer l\'apparence, puis revenir au défaut', async ({ page }) => {
-  await page.goto('/reglages');
+  await page.goto('/reglages/apparence');
   await page.locator('input[name="theme"][value="sable"]').check();
   await page.locator('input[name="accent"][value="prune"]').check();
   await page.locator('input[name="transparence"]').check();
@@ -96,7 +97,7 @@ test('changer l\'apparence, puis revenir au défaut', async ({ page }) => {
 });
 
 test('les cinq écrans s\'ouvrent sans déborder', async ({ page }) => {
-  for (const chemin of ['/', '/candidatures', '/bilan', '/reglages', '/importer', '/pistes']) {
+  for (const chemin of ['/', '/candidatures', '/bilan', '/reglages', '/reglages/apparence', '/reglages/mail', '/reglages/donnees', '/importer', '/pistes']) {
     await page.goto(chemin);
     await expect(page.locator('h1')).toBeVisible();
     const deborde = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

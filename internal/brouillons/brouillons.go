@@ -101,14 +101,37 @@ type Compte struct {
 // ErrPasDeBrouillons : le serveur n'a pas de dossier marqué \Drafts.
 var ErrPasDeBrouillons = errors.New("aucun dossier de brouillons (\\Drafts) sur ce compte")
 
-// Deposer range le message dans le dossier des brouillons du compte, marqué \Draft. Une seule connexion,
-// fermée à la fin. 30 secondes au plus en tout.
+// Deposer range un seul message dans le dossier des brouillons du compte (la fiche d'une piste).
 func Deposer(ctx context.Context, c Compte, message []byte) error {
-	ctx, annuler := context.WithTimeout(ctx, 30*time.Second)
+	b, err := OuvrirBoite(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer b.Fermer()
+	return b.Ranger(message)
+}
+
+// Boite : une connexion ouverte au dossier des brouillons, pour en ranger plusieurs à la suite (V1.3 : jusqu'à
+// 450 par jour). Une seule identification pour tous : 450 connexions de suite feraient bloquer le compte.
+type Boite struct {
+	conn    net.Conn
+	s       *session
+	dossier string
+}
+
+// Les délais : 30 s pour se connecter et trouver le dossier, puis 60 s par brouillon (un CV de quelques Mo).
+const (
+	delaiOuverture = 30 * time.Second
+	delaiBrouillon = 60 * time.Second
+)
+
+// OuvrirBoite se connecte (TLS), s'identifie et trouve le dossier des brouillons (son attribut \Drafts).
+func OuvrirBoite(ctx context.Context, c Compte) (*Boite, error) {
+	ctx, annuler := context.WithTimeout(ctx, delaiOuverture)
 	defer annuler()
 	hote, _, err := net.SplitHostPort(c.Serveur)
 	if err != nil {
-		return fmt.Errorf("serveur IMAP %q : %w", c.Serveur, err)
+		return nil, fmt.Errorf("serveur IMAP %q : %w", c.Serveur, err)
 	}
 	conf := &tls.Config{ServerName: hote, MinVersion: tls.VersionTLS12}
 	if c.Confiance != nil {
@@ -118,13 +141,20 @@ func Deposer(ctx context.Context, c Compte, message []byte) error {
 	d := tls.Dialer{Config: conf, NetDialer: &net.Dialer{Timeout: 10 * time.Second}}
 	brut, err := d.DialContext(ctx, "tcp", c.Serveur)
 	if err != nil {
-		return fmt.Errorf("connexion IMAP : %w", err)
+		return nil, fmt.Errorf("connexion IMAP : %w", err)
 	}
-	defer brut.Close()
-	if fin, ok := ctx.Deadline(); ok {
-		brut.SetDeadline(fin)
+	brut.SetDeadline(time.Now().Add(delaiOuverture))
+	b := &Boite{conn: brut, s: &session{r: bufio.NewReader(brut), w: brut}}
+	if err := b.preparer(c); err != nil {
+		brut.Close()
+		return nil, err
 	}
-	s := &session{r: bufio.NewReader(brut), w: brut}
+	return b, nil
+}
+
+// preparer : l'accueil du serveur, l'identification, puis le dossier des brouillons.
+func (b *Boite) preparer(c Compte) error {
+	s := b.s
 	if ligne, err := s.lire(); err != nil || !strings.HasPrefix(ligne, "* OK") {
 		return fmt.Errorf("accueil IMAP inattendu : %q %v", tronquer(ligne), err)
 	}
@@ -140,14 +170,20 @@ func Deposer(ctx context.Context, c Compte, message []byte) error {
 	if err != nil {
 		return err
 	}
-	dossier := dossierBrouillons(lignes)
-	if dossier == "" {
+	if b.dossier = dossierBrouillons(lignes); b.dossier == "" {
 		return ErrPasDeBrouillons
 	}
+	return nil
+}
+
+// Ranger range le message dans le dossier des brouillons, marqué \Draft.
+func (b *Boite) Ranger(message []byte) error {
+	b.conn.SetDeadline(time.Now().Add(delaiBrouillon))
+	s := b.s
 	// APPEND avec un « littéral » : on annonce la taille, le serveur répond « + », puis on envoie le message.
 	s.n++
 	tag := fmt.Sprintf("A%03d", s.n)
-	if _, err := fmt.Fprintf(s.w, "%s APPEND %s (\\Draft) {%d}\r\n", tag, chaine(dossier), len(message)); err != nil {
+	if _, err := fmt.Fprintf(s.w, "%s APPEND %s (\\Draft) {%d}\r\n", tag, chaine(b.dossier), len(message)); err != nil {
 		return err
 	}
 	// Le serveur répond « + » pour recevoir le message ; des lignes « * » peuvent venir avant.
@@ -169,8 +205,14 @@ func Deposer(ctx context.Context, c Compte, message []byte) error {
 	if _, err := s.attendre(tag); err != nil {
 		return fmt.Errorf("APPEND : %w", err)
 	}
-	s.commande("LOGOUT")
 	return nil
+}
+
+// Fermer dit au revoir au serveur (LOGOUT, 5 s au plus) et ferme la connexion.
+func (b *Boite) Fermer() {
+	b.conn.SetDeadline(time.Now().Add(5 * time.Second))
+	b.s.commande("LOGOUT")
+	b.conn.Close()
 }
 
 // session : une conversation IMAP, commande après commande.

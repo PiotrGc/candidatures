@@ -5,14 +5,13 @@
 //   - l'adresse IP est vérifiée AU MOMENT DE LA CONNEXION (Dialer.Control), après la résolution DNS et pour
 //     chaque redirection : un nom qui pointe vers 127.0.0.1, ou qui change entre deux résolutions (« DNS
 //     rebinding »), est refusé quand même ;
-//   - une requête à la fois, avec une pause, un User-Agent honnête (le nom de l'app et l'URL du dépôt), et
-//     robots.txt respecté.
+//   - V1.3, choix de Piotr (« comme le script ») : plusieurs sites lus en même temps, un User-Agent de
+//     navigateur (Chrome), et robots.txt n'est plus lu. Seule l'API de l'État garde sa pause (7 appels/s).
 //
 // Utilisé par : api.go (l'API recherche-entreprises) et chercheur.go (les sites des entreprises).
 package pistes
 
 import (
-	"bufio"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -28,22 +27,22 @@ import (
 	"time"
 )
 
-// Agent : le User-Agent de l'app. Un robot qui dit qui il est et où lire son code.
-const Agent = "candidatures/1.1 (+https://github.com/PiotrGc/candidatures)"
+// Agent : le User-Agent de l'app, celui de Chrome sous Windows (V1.3, choix de Piotr : certains sites
+// refusent les robots qui se nomment).
+const Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36"
 
 // Les limites d'une page.
 const (
 	tailleMax      = 1 << 20 // 1 Mio : une page d'accueil fait rarement plus ; au-delà, le début suffit
 	delaiTotal     = 8 * time.Second
 	redirectsMax   = 3
-	pauseParDefaut = 700 * time.Millisecond // l'API accepte 7 appels par seconde ; les sites, bien moins
+	pauseParDefaut = 700 * time.Millisecond // l'API accepte 7 appels par seconde
 )
 
 // Les erreurs de Lire.
 var (
 	ErrAdresseInterdite = errors.New("adresse interdite (interne, privée, ou pas en HTTPS sur le port 443)")
 	ErrPasDuHTML        = errors.New("pas une page HTML")
-	ErrRobots           = errors.New("refusé par robots.txt")
 )
 
 // plagesInterdites : en plus des adresses privées, de bouclage et locales au lien (reconnues par netip).
@@ -85,13 +84,12 @@ func AdresseInterdite(ip netip.Addr) bool {
 // autorisee : la règle par défaut, pour une connexion vers ip:port.
 func autorisee(ip netip.Addr, port string) bool { return port == "443" && !AdresseInterdite(ip) }
 
-// Navigateur : ouvre des pages une à une. Un seul par app : sa pause et son verrou valent pour toutes les
-// recherches.
+// Navigateur : ouvre des pages, plusieurs à la fois. Un seul par app : la pause et le verrou de l'API valent
+// pour toutes les recherches.
 type Navigateur struct {
 	client *http.Client
 	pause  time.Duration
-	mu     sync.Mutex // une requête à la fois
-	robots map[string][]string
+	mu     sync.Mutex // un appel à l'API à la fois (api.go)
 }
 
 // NouveauNavigateur : le navigateur de l'app, avec la règle des adresses par défaut.
@@ -130,8 +128,7 @@ func nouveau(regle func(netip.Addr, string) bool, confiance *tls.Config, pause t
 		transport.TLSClientConfig = confiance
 	}
 	return &Navigateur{
-		pause:  pause,
-		robots: map[string][]string{},
+		pause: pause,
 		client: &http.Client{
 			Transport: transport,
 			Timeout:   delaiTotal,
@@ -148,18 +145,12 @@ func nouveau(regle func(netip.Addr, string) bool, confiance *tls.Config, pause t
 	}
 }
 
-// obtenir : une requête GET, sans les règles de robots.txt. Rend le corps (1 Mio au plus) et l'adresse
-// finale (après les redirections).
+// obtenir : une requête GET. Rend le corps (1 Mio au plus) et l'adresse finale (après les redirections).
 func (n *Navigateur) obtenir(ctx context.Context, adresse, accepte string) ([]byte, *url.URL, int, string, error) {
 	u, err := url.Parse(adresse)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return nil, nil, 0, "", ErrAdresseInterdite
 	}
-	n.mu.Lock()
-	defer func() {
-		time.Sleep(n.pause) // la pause, avant de rendre la main à la requête suivante
-		n.mu.Unlock()
-	}()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, nil, 0, "", err
@@ -176,15 +167,11 @@ func (n *Navigateur) obtenir(ctx context.Context, adresse, accepte string) ([]by
 	return corps, res.Request.URL, res.StatusCode, res.Header.Get("Content-Type"), err
 }
 
-// Lire : une page HTML. Refusée si robots.txt de son site l'interdit à l'app, si elle ne répond pas 200,
-// ou si ce n'est pas du HTML.
+// Lire : une page HTML. Refusée si elle ne répond pas 200, ou si ce n'est pas du HTML.
 func (n *Navigateur) Lire(ctx context.Context, adresse string) (string, *url.URL, error) {
 	u, err := url.Parse(adresse)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return "", nil, ErrAdresseInterdite
-	}
-	if err := n.permis(ctx, u); err != nil {
-		return "", nil, err
 	}
 	corps, finale, statut, typ, err := n.obtenir(ctx, adresse, "text/html")
 	switch {
@@ -195,91 +182,5 @@ func (n *Navigateur) Lire(ctx context.Context, adresse string) (string, *url.URL
 	case !strings.Contains(strings.ToLower(typ), "text/html"):
 		return "", nil, ErrPasDuHTML
 	}
-	// Une redirection peut avoir mené ailleurs : robots.txt de l'arrivée compte aussi.
-	if finale.Host != u.Host {
-		if err := n.permis(ctx, finale); err != nil {
-			return "", nil, err
-		}
-	}
 	return string(corps), finale, nil
-}
-
-// permis : robots.txt du site autorise-t-il l'app à lire cette page ? Lu une fois par site (RFC 9309) :
-//   - 200 : ses règles ; 4xx (pas de robots.txt) : tout est permis ;
-//   - 5xx, ou le site ne répond pas : rien n'est permis (et on ne relit pas un site mort) ;
-//   - le délai de la recherche est passé : pas de décision gardée pour ce site.
-func (n *Navigateur) permis(ctx context.Context, u *url.URL) error {
-	n.mu.Lock()
-	interdits, connu := n.robots[u.Host]
-	n.mu.Unlock()
-	if !connu {
-		corps, _, statut, _, err := n.obtenir(ctx, "https://"+u.Host+"/robots.txt", "text/plain")
-		switch {
-		case ctx.Err() != nil:
-			return ctx.Err()
-		case err != nil:
-			n.mu.Lock()
-			n.robots[u.Host] = []string{"/"} // un site injoignable : pas la peine de le relire
-			n.mu.Unlock()
-			return err // la vraie raison (adresse interdite, site mort), plutôt que « robots.txt »
-		case statut >= 500:
-			interdits = []string{"/"}
-		case statut == http.StatusOK:
-			interdits = LireRobots(string(corps), "candidatures")
-		}
-		n.mu.Lock()
-		n.robots[u.Host] = interdits
-		n.mu.Unlock()
-	}
-	chemin := u.EscapedPath()
-	if chemin == "" {
-		chemin = "/"
-	}
-	for _, i := range interdits {
-		if strings.HasPrefix(chemin, i) {
-			return ErrRobots
-		}
-	}
-	return nil
-}
-
-// LireRobots : les débuts de chemin interdits à l'agent nom par ce robots.txt. Le groupe qui le nomme
-// l'emporte sur le groupe « * ». Assez de protocole pour être poli (Disallow), sans jokers ni Allow.
-func LireRobots(texte, nom string) []string {
-	groupes := map[string][]string{}
-	var agents []string
-	enAgents := false
-	s := bufio.NewScanner(strings.NewReader(texte))
-	for s.Scan() {
-		ligne, _, _ := strings.Cut(s.Text(), "#")
-		cle, valeur, ok := strings.Cut(ligne, ":")
-		if !ok {
-			continue
-		}
-		cle, valeur = strings.ToLower(strings.TrimSpace(cle)), strings.TrimSpace(valeur)
-		switch cle {
-		case "user-agent":
-			if !enAgents {
-				agents = nil
-			}
-			agents = append(agents, strings.ToLower(valeur))
-			enAgents = true
-		case "disallow":
-			enAgents = false
-			for _, a := range agents {
-				if _, ok := groupes[a]; !ok {
-					groupes[a] = []string{}
-				}
-				if valeur != "" {
-					groupes[a] = append(groupes[a], valeur)
-				}
-			}
-		default:
-			enAgents = false
-		}
-	}
-	if g, ok := groupes[strings.ToLower(nom)]; ok {
-		return g
-	}
-	return groupes["*"]
 }
