@@ -6,7 +6,6 @@ package web
 import (
 	"fmt"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 
@@ -130,16 +129,10 @@ func (a *App) accueil(w http.ResponseWriter, r *http.Request) {
 		Arc: fmt.Sprintf("%.1f %.1f", circonference*float64(min(n, c.ObjectifSemaine))/float64(c.ObjectifSemaine), circonference)}
 
 	parID := map[int64]c.Candidature{}
-	var aRelancer []c.Candidature
 	for _, cand := range cs {
 		parID[cand.ID] = cand
-		if cand.ARelancer(jour, c.DelaiRelance) {
-			aRelancer = append(aRelancer, cand)
-		}
 	}
-	// La plus ancienne d'abord : c'est elle qui attend depuis le plus longtemps.
-	sort.SliceStable(aRelancer, func(i, k int) bool { return aRelancer[i].DernierContact.Avant(aRelancer[k].DernierContact) })
-	for _, cand := range aRelancer {
+	for _, cand := range relancesDuJour(cs, jour) {
 		p.ARelancer = append(p.ARelancer, ligneAccueil{ID: cand.ID, Entreprise: cand.Entreprise, Poste: cand.Poste,
 			Quoi: strings.ToLower(cand.Statut.Libelle()) + " " + ilYA(joursDepuis(cand.DernierContact, jour))})
 	}

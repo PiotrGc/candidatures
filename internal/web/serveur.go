@@ -37,6 +37,9 @@ type Config struct {
 	CleLBA string
 	// Ouvrir : la boîte des brouillons. nil en vrai (brouillons.OuvrirBoite, par IMAP) ; un faux dans les tests.
 	Ouvrir func(context.Context, brouillons.Compte) (Rangeur, error)
+	// JetonVigie : le jeton de vigie, le tableau de bord du terminal (V1.5, api.go) ; vide : pas de route
+	// /api/relances (404).
+	JetonVigie string
 }
 
 // App : l'état du site. Une seule par programme.
@@ -56,6 +59,8 @@ type App struct {
 	recherche    recherche
 	brouillonsMu sync.Mutex
 	attente      sync.WaitGroup // les recherches en arrière-plan (les tests attendent leur fin)
+	// V1.5 : le SHA-256 du jeton de vigie (api.go) ; que des zéros : pas de jeton, la route n'existe pas.
+	empreinteVigie [32]byte
 }
 
 // tailleMaxRequete : 256 Kio au plus par requête. Le plus gros formulaire est celui d'une candidature, avec
@@ -97,6 +102,9 @@ func Nouveau(cfg Config) (http.Handler, error) {
 		limiteur: &Limiteur{}, pages: pages, statiques: statiques, pieces: dossier,
 		chercheur: cfg.Chercheur, gmail: cfg.Gmail, ouvrir: cfg.Ouvrir, cleLBA: cfg.CleLBA,
 	}
+	if cfg.JetonVigie != "" {
+		a.empreinteVigie = empreinteMotDePasse(cfg.JetonVigie)
+	}
 	if a.chercheur == nil {
 		a.chercheur = pistes.NouveauNavigateur()
 	}
@@ -125,6 +133,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /connexion", a.pageConnexion)
 	mux.HandleFunc("POST /connexion", a.seConnecter)
 	mux.HandleFunc("GET /statique/{fichier}", a.servirStatique)
+	// V1.5 : l'API de vigie, protégée par son propre jeton (api.go), pas par la session.
+	mux.HandleFunc("GET /api/relances", a.apiRelances)
 
 	// Tout le reste demande une session (a.prive). Le motif « / » attrape aussi les adresses inconnues : sans
 	// session, elles renvoient vers la connexion comme les autres, et ne disent pas ce qui existe ou non.

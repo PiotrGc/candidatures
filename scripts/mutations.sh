@@ -257,6 +257,19 @@ M=./cmd/candidatures/
 muter "clé avec des espaces acceptée" cmd/candidatures/main.go 'len(cle) > 4096 || strings.ContainsAny(cle, " \t\r\n") {' 'len(cle) > 4096 {' $M
 M=./internal/web/ # le témoin teste le paquet de pages.go
 
+# ---------- V1.5 : l'API de vigie ----------
+M=./internal/web/
+F=internal/web/api.go
+muter "API ouverte sans jeton configuré" $F '	if a.empreinteVigie == ([32]byte{}) {' '	if false {' $M
+# « if _ = x; … » : x reste utilisé (sinon Go refuse de compiler) mais n'est plus testé.
+muter "jeton de vigie non vérifié" $F '	if !ok || subtle.ConstantTimeCompare(empreinte[:], a.empreinteVigie[:]) != 1 {' '	if _ = subtle.ConstantTimeCompare(empreinte[:], a.empreinteVigie[:]); !ok {' $M
+muter "schéma Bearer non exigé" $F '	if !ok || subtle' '	if _ = ok; subtle' $M
+muter "toutes les candidatures rendues" $F '		if cand.ARelancer(jour, c.DelaiRelance) {' '		if true {' $M
+muter "liste vide écrite null" $F '	sortie := []relance{}' '	var sortie []relance' $M
+muter "réponse gardée en cache" $F '	w.Header().Set("Cache-Control", "no-store")' '	w.Header().Set("Cache-Control", "max-age=60")' $M
+muter "date du jour au lieu de la relance" $F 'Date: le.String()' 'Date: jour.String() + le.String()[:0]' $M
+muter "plus récente d'abord" $F 'return aRelancer[i].DernierContact.Avant(aRelancer[k].DernierContact)' 'return aRelancer[k].DernierContact.Avant(aRelancer[i].DernierContact)' $M
+
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"
 avant=$problemes
