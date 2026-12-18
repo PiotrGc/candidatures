@@ -23,6 +23,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [ ] **V1.2** : le nombre de candidatures à relancer dans `/metrics`, pour que le homelab m'envoie une notification sur le téléphone (Alertmanager et ntfy)
 - [ ] **V1.3** : une recherche 20 fois plus rapide, jusqu'à 450 brouillons par jour préparés en arrière-plan, un vrai menu de Réglages et un onglet « Chercher »
 - [ ] **V1.4** : une seconde source, La bonne alternance : les entreprises repérées par l'État comme susceptibles de recruter en alternance
+- [ ] **V1.6** : une seule recherche dans les deux sources : La bonne alternance d'abord (à la page 1), puis l'annuaire ; chaque candidature garde sa source
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
@@ -119,7 +120,8 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 - **Les brouillons** : un modèle de mail (objet et texte, `{entreprise}` remplacé) et un CV en PDF, réglés dans l'app (dans la base et le volume, jamais dans ce dépôt). L'app range chaque mail dans les Brouillons d'une adresse Gmail dédiée, par IMAP (`APPEND`, le dossier trouvé par son attribut `\Drafts`), avec un mot de passe d'application lu dans un secret Docker. **Elle n'envoie jamais de mail** : aucun code SMTP, et un test le vérifie. Au plus 20 brouillons par jour par défaut, réglable jusqu'à 450 (V1.3). Ils sont préparés en arrière-plan, sur une seule connexion IMAP (une seule identification, même pour 450 brouillons), et la page des pistes montre l'avancement.
 
 ## La bonne alternance (V1.4)
-- **Une seconde source**, au choix sur la page Chercher : les « recruteurs » de [La bonne alternance](https://labonnealternance.apprentissage.beta.gouv.fr), des entreprises repérées par l'État comme susceptibles de recruter en alternance sans avoir publié d'offre. Une candidature spontanée y a de meilleures chances.
+- **Les deux sources en une recherche** (V1.6, à ma demande) : à la page 1, La bonne alternance d'abord (elle rend tout le département d'un coup), puis l'annuaire page après page. Une entreprise présente dans les deux n'est examinée qu'une fois (son SIREN), et chaque candidature garde la source qui l'a trouvée.
+- **Une seconde source** : les « recruteurs » de [La bonne alternance](https://labonnealternance.apprentissage.beta.gouv.fr), des entreprises repérées par l'État comme susceptibles de recruter en alternance sans avoir publié d'offre. Une candidature spontanée y a de meilleures chances.
 - **Par son API publique** (`GET /api/job/v1/search`), avec une clé gratuite (compte sur `api.apprentissage.beta.gouv.fr`, clé « production »), lue dans un secret Docker (`-lba-cle`). Un appel par métier de l'informatique (codes ROME M1805, M1806, M1810, M1802, M1801), une pause d'une seconde entre deux appels (la limite est de 60 par minute).
 - **Ses recruteurs n'ont ni site ni e-mail** : ils passent par le même chemin que l'annuaire (le site deviné d'après le nom, puis une adresse générique). Essai du 17/12/2026 dans les Hauts-de-Seine : 263 entreprises, 69 pistes en une minute, plus d'une sur quatre (l'annuaire : environ une sur dix).
 
