@@ -47,10 +47,10 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V0.5** : l'image Docker (`scratch`, nobody, lecture seule, 20 Mo), la CI (tests, image testée, publication sur GHCR à chaque tag) et la page `/metrics` sur un second port
 - [x] **V0.6** : dans le homelab (dépôt `homelab`, V1.2) : son propre site par Tailscale (port 8443), ses métriques dans Prometheus, et la copie cohérente de la base pour la sauvegarde (`-copie-vers`, un `VACUUM INTO`, sans arrêter l'app)
 - [x] **V1.0** : la livraison : mes vraies candidatures importées, le « + » en haut à droite sur téléphone, des tests de bout en bout (Playwright) sur PC et téléphone, en sombre et en clair
-- [ ] **V1.1** : chercher des entreprises (l'API officielle `recherche-entreprises.api.gouv.fr`) et préparer des brouillons Gmail, que j'envoie moi-même : l'app n'envoie jamais de mail
+- [x] **V1.1** : chercher des entreprises (l'API officielle `recherche-entreprises.api.gouv.fr`) et préparer des brouillons Gmail, que j'envoie moi-même : l'app n'envoie jamais de mail (testée le 18/12/2026)
 - [ ] **V1.2** : le nombre de candidatures à relancer dans `/metrics`, pour que le homelab m'envoie une notification sur le téléphone (Alertmanager et ntfy)
-- [ ] **V1.3** : une recherche 20 fois plus rapide, jusqu'à 450 brouillons par jour préparés en arrière-plan, un vrai menu de Réglages et un onglet « Chercher »
-- [ ] **V1.4** : une seconde source, La bonne alternance : les entreprises repérées par l'État comme susceptibles de recruter en alternance
+- [x] **V1.3** : une recherche 20 fois plus rapide, jusqu'à 450 brouillons par jour préparés en arrière-plan, un vrai menu de Réglages et un onglet « Chercher » (testée le 18/12/2026)
+- [x] **V1.4** : une seconde source, La bonne alternance : les entreprises repérées par l'État comme susceptibles de recruter en alternance (testée le 18/12/2026)
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
