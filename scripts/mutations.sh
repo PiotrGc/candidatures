@@ -160,7 +160,7 @@ muter "pièce sans fichier restaurée" $F '		if !fichierPresent(l.Fichier) {' '	
 muter "horodatage pas vérifié" $F 'time.Parse(time.RFC3339Nano, h); err != nil {' 'time.Parse(time.RFC3339Nano, h); err != nil && false {' $M
 muter "identifiant 0 restauré" $F 'return 0, nil, fmt.Errorf("candidature : identifiant %d invalide", l.ID)' '_ = l.ID' $M
 muter "historique incohérent restauré" $F '(len(h) == 0 || h[len(h)-1].Vers != cand.Statut)' '(len(h) == 0)' $M
-muter "autre version acceptée" $F 'e.Format != FormatExport || e.Version != VersionExport' 'e.Format != FormatExport' $M
+muter "autre version acceptée" $F '|| e.Version < 1 || e.Version > VersionExport ||' '|| e.Version < 1 ||' $M
 M=./internal/web/
 F=internal/web/reglages.go
 muter "valeur inconnue enregistrée" $F '	if !okM || !okT || !okA {' '	if !okM || !okT || (!okA && false) {' $M
@@ -168,7 +168,7 @@ muter "transparence toujours réduite" $F 'r.PostFormValue("transparence") == "r
 muter "formule CSV pas neutralisée" $F 'strings.ContainsRune("=+-@\t\r", rune(s[0]))' 'strings.ContainsRune("=", rune(s[0]))' $M
 muter "CSV sans BOM" $F '	tampon.WriteString("\uFEFF")' '' $M
 muter "thème inconnu en base gardé" $F '	r.Theme, _ = parmi(themes, r.Theme)' '' $M
-muter "restauration sans limite de 10 Mio" internal/web/serveur.go ' || r.URL.Path == "/reglages/restaurer")' ' || false)' $M
+muter "restauration sans limite de 10 Mio" internal/web/serveur.go ' || r.URL.Path == "/reglages/restaurer" ||' ' ||' $M
 muter "champs JSON inconnus acceptés" $F '	lecteur.DisallowUnknownFields()' '' $M
 muter "texte après l'objet JSON accepté" $F 'err != nil || lecteur.More()' 'err != nil' $M
 
@@ -189,6 +189,73 @@ M=./internal/base/
 muter "copie par-dessus un fichier" internal/base/base.go '	if _, err := os.Stat(chemin); err == nil {' '	if _, err := os.Stat(chemin); err == nil && false {' $M
 M=./cmd/candidatures/
 muter "copie d'une base absente" cmd/candidatures/main.go '	if _, err := os.Stat(chemin); err != nil {' '	if _, err := os.Stat(chemin); err != nil && false {' $M
+
+# V1.1 : les pistes (SSRF, adresses), les brouillons, le plafond.
+M=./internal/pistes/
+F=internal/pistes/web.go
+muter "adresses privées autorisées" $F ' || ip.IsPrivate() || ip.IsLoopback()' ' || ip.IsLoopback()' $M
+muter "plage de Tailscale autorisée" $F '	netip.MustParsePrefix("100.64.0.0/10"),' '' $M
+muter "autre port que 443 autorisé" $F 'return port == "443" && !AdresseInterdite(ip)' 'return !AdresseInterdite(ip)' $M
+muter "redirection en http suivie" $F '				if req.URL.Scheme != "https" {' '				if false {' $M
+muter "redirections sans limite" $F '				if len(via) > redirectsMax {' '				if len(via) > 50 {' $M
+muter "page lue sans limite de taille" $F 'io.ReadAll(io.LimitReader(res.Body, tailleMax))' 'io.ReadAll(res.Body)' $M
+F=internal/pistes/contact.go
+muter "adresse nominative acceptée" $F '	return motifNominatif.MatchString(local)' '	return false' $M
+muter "noreply et dpo acceptés" $F ' || commencePar(local, refuses) || estNominative(local) {' ' || estNominative(local) {' $M
+muter "adresse d'un autre domaine acceptée" $F '	return DomaineRacine(dom) == domaine' '	return dom != ""' $M
+muter "nom lu dans une adresse e-mail" $F 'texte := plat(motifAdresse.ReplaceAllString(html, " "))' 'texte := plat(html)' $M
+muter "recrutement pas préféré" $F '	case commencePar(local, prioritaires):' '	case false:' $M
+muter "redirection vers un autre site acceptée" internal/pistes/chercheur.go 'if err != nil || nomDuDomaine(site.Hostname()) != nomDuDomaine(domaine) ||' 'if err != nil ||' $M
+muter "entreprise hors Île-de-France gardée" internal/pistes/api.go ' || !dansIDF(e.Siege.Departement) || ' ' || ' $M
+M=./internal/brouillons/
+F=internal/brouillons/brouillons.go
+muter "en-tête injecté par l'objet" $F 'if strings.ContainsAny(objet, "\r\n") || strings.ContainsAny(de+a, "\r\n") {' 'if false {' $M
+muter "dossier choisi sans \\Drafts" $F 'strings.ToLower(attributs), `\drafts`)' 'strings.ToLower(attributs), `\hasnochildren`)' $M
+muter "erreur de LOGIN recopiée" $F '		return errors.New("connexion IMAP refusée : vérifie l'"'"'adresse et le mot de passe d'"'"'application")' '		return fmt.Errorf("connexion IMAP refusée : vérifie l'"'"'adresse et le mot de passe d'"'"'application : %w", err)' $M
+M=./internal/base/
+muter "brouillon proposé deux fois" internal/base/pistes.go 'WHERE p.brouillon_le IS NULL AND c.statut = '"'"'a_envoyer'"'"' ORDER' 'WHERE c.statut = '"'"'a_envoyer'"'"' ORDER' $M
+muter "doublon de piste mal signalé" internal/base/candidatures.go '				return 0, ErrDoublon' '				return 0, err' $M
+M=./internal/web/
+F=internal/web/pistes.go
+muter "plafond du jour ignoré" $F '	if restant <= 0 {' '	if restant < -99 {' $M
+muter "plus de brouillons que le plafond" $F 'PistesSansBrouillon(restant); err != nil {' 'PistesSansBrouillon(1000); err != nil {' $M
+muter "brouillon sans modèle ni Gmail" $F '	if len(a.manque(m)) > 0 {' '	if len(a.manque(m)) > 99 {' $M
+muter "brouillon rangé deux fois" $F '		case !p.BrouillonLe.IsZero():' '		case false:' $M
+muter "site relu pour une entreprise connue" $F '	if !connue {' '	if !connue || true {' $M
+
+# ---------- V1.2 : les relances dans /metrics (l'alerte du homelab) ----------
+muter "relances jamais comptées" cmd/candidatures/main.go '				n++' '				n += 0' ./cmd/candidatures/
+muter "relances écrites à zéro" internal/metriques/metriques.go '"candidatures_a_relancer %d\n", aRelancer)' '"candidatures_a_relancer %d\n", 0)' ./internal/metriques/
+
+# ---------- V1.3 : recherche rapide, 450 brouillons par jour, une seule connexion IMAP ----------
+M=./internal/web/
+F=internal/web/pistes.go
+muter "sites lus sans limite" $F '		places <- struct{}{}' '		_ = places' $M
+muter "plus de 20 pages par recherche" $F 'nombre < 1 || nombre > pagesMax {' 'nombre < 1 {' $M
+muter "une boîte ouverte par brouillon" $F '	defer boite.Fermer()' '	boite.Fermer()' $M
+muter "préparation lancée deux fois" $F '	if a.recherche.preparation {' '	if false {' $M
+M=./internal/base/
+muter "plafond au-delà de 450 accepté" internal/base/migrations/0007_plafond_450.sql 'BETWEEN 1 AND 450' 'BETWEEN 1 AND 4500' $M
+M=./internal/brouillons/
+muter "nouvelle identification à chaque brouillon" internal/brouillons/brouillons.go '	if b.dossier = dossierBrouillons(lignes); b.dossier == "" {' '	if b.dossier = dossierBrouillons(lignes); b.dossier == "x" {' $M
+M=./internal/pistes/
+muter "User-Agent d'un robot" internal/pistes/web.go '	req.Header.Set("User-Agent", Agent)' '	req.Header.Set("User-Agent", "robot")' $M
+M=./internal/web/ # le témoin teste le paquet de pages.go
+
+# ---------- V1.4 : La bonne alternance ----------
+M=./internal/pistes/
+F=internal/pistes/lba.go
+muter "clé de LBA non envoyée" internal/pistes/web.go '		req.Header.Set("Authorization", "Bearer "+jeton)' '		_ = jeton' $M
+muter "un seul métier interrogé" $F '	for _, rome := range romesLBA {' '	for _, rome := range romesLBA[:1] {' $M
+muter "doublons de LBA gardés" $F 'strings.Trim(l.Siret, "0123456789") != "" || vus[l.Siret[:9]] {' 'strings.Trim(l.Siret, "0123456789") != "" {' $M
+muter "recruteur hors d'Île-de-France gardé" $F '			if m == nil || !dansIDF(m[1][:2]) {' '			if m == nil {' $M
+muter "clé refusée mal dite" $F '		case statut == http.StatusUnauthorized || statut == http.StatusForbidden:' '		case false:' $M
+M=./internal/web/
+muter "LBA sans clé lancée" internal/web/pistes.go '	if source == "lba" && a.cleLBA == "" {' '	if false {' $M
+muter "source notée Annuaire pour LBA" internal/web/pistes.go '	a.examiner(ctx, es, "La bonne alternance")' '	a.examiner(ctx, es, "Recherche d'"'"'entreprises")' $M
+M=./cmd/candidatures/
+muter "clé avec des espaces acceptée" cmd/candidatures/main.go 'len(cle) > 4096 || strings.ContainsAny(cle, " \t\r\n") {' 'len(cle) > 4096 {' $M
+M=./internal/web/ # le témoin teste le paquet de pages.go
 
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"

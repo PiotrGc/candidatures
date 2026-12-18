@@ -311,8 +311,6 @@ h1, h2, h3 { text-wrap: balance; }
 .resultat p { margin: 0 0 8px; }
 .erreurs-import { margin: 0 0 12px; padding-left: 20px; }
 .formulaire-import textarea { font: 13px/1.5 ui-monospace, "SF Mono", "Cascadia Mono", monospace; min-height: 220px; }
-.pied { margin: 32px 0 0; text-align: center; }
-.pied + .deconnexion { margin-top: 4px; }
 
 /* ---------- La fiche ---------- */
 .sous-titre { color: var(--texte-2); margin: 0 0 12px; overflow-wrap: anywhere; }
@@ -398,6 +396,20 @@ dialog.feuille::backdrop { background: var(--voile); }
 
 /* ---------- Réglages (V0.4) ---------- */
 /* La roue dentée : à droite du titre sur téléphone, au bout de la barre sur PC (voir les @media). */
+/* Le menu des Réglages (V1.3) : une liste groupée, une entrée par section, comme les Réglages d'iOS. */
+.menu-reglages { margin: 0 0 16px; padding: 0; list-style: none; background: var(--carte); border-radius: 18px; overflow: hidden; }
+.menu-reglages li + li { border-top: 1px solid var(--filet); }
+.menu-reglages a {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px;
+  padding: 12px 18px; color: var(--texte); text-decoration: none;
+}
+.menu-reglages a::after { content: "›"; font-size: 22px; color: var(--texte-2); }
+.menu-reglages a:hover, .menu-reglages a:focus-visible { background: var(--sureleve); }
+.menu-reglages span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.menu-reglages small { color: var(--texte-2); font-size: 14px; overflow-wrap: anywhere; }
+.retour { margin: 0 0 12px; }
+.retour a { text-decoration: none; }
+
 .lien-reglages {
   display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--texte-2);
 }

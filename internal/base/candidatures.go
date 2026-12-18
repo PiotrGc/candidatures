@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	c "github.com/PiotrGc/candidatures/internal/candidature"
@@ -33,7 +34,10 @@ func (b *Base) horodatage() string { return b.Maintenant().UTC().Format(time.RFC
 // Creer enregistre une nouvelle candidature et la première ligne de son historique. Rend son identifiant.
 // La ligne de création est datée du jour de l'envoi pour une candidature créée « déjà envoyée », sinon du
 // jour de la saisie : c'est sur elle que s'appuie Annuler pour retrouver le premier contact.
-func (b *Base) Creer(cand c.Candidature) (int64, error) {
+func (b *Base) Creer(cand c.Candidature) (int64, error) { return b.creer(cand, nil) }
+
+// creer : Creer, et si p n'est pas nil, la ligne de la piste (V1.1), dans la même transaction.
+func (b *Base) creer(cand c.Candidature, p *Piste) (int64, error) {
 	if err := cand.Valider(); err != nil {
 		return 0, err
 	}
@@ -62,6 +66,15 @@ func (b *Base) Creer(cand c.Candidature) (int64, error) {
 	if _, err := tx.Exec(`INSERT INTO historique (candidature_id, de, vers, le, cree_le) VALUES (?, NULL, ?, ?, ?)`,
 		id, string(cand.Statut), le.String(), maintenant); err != nil {
 		return 0, err
+	}
+	if p != nil {
+		if _, err := tx.Exec(`INSERT INTO pistes (candidature_id, siren, adresse, page) VALUES (?, ?, ?, ?)`,
+			id, p.Siren, p.Adresse, p.Page); err != nil {
+			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+				return 0, ErrDoublon
+			}
+			return 0, err
+		}
 	}
 	return id, tx.Commit()
 }

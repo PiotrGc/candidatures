@@ -39,7 +39,7 @@ func TestMesurerEtPage(t *testing.T) {
 	lire(t, h, "POST", "/connexion")
 	lire(t, h, "GET", "/chemin/invente")
 
-	page := m.Page(func() (int, error) { return 3, nil })
+	page := m.Page(func() (int, int, error) { return 3, 1, nil })
 	w := lire(t, page, "GET", "/metrics")
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != ContentType {
 		t.Fatalf("/metrics : %d, %q", w.Code, w.Header().Get("Content-Type"))
@@ -53,6 +53,7 @@ func TestMesurerEtPage(t *testing.T) {
 		`candidatures_http_request_duration_seconds_bucket{le="+Inf"} 5`,
 		`candidatures_http_request_duration_seconds_count 5`,
 		"candidatures_candidatures 3",
+		"candidatures_a_relancer 1",
 	} {
 		if !strings.Contains(corps, attendu+"\n") {
 			t.Errorf("page sans %q :\n%s", attendu, corps)
@@ -76,7 +77,7 @@ func TestMesurerEtPage(t *testing.T) {
 		}
 	}
 	// Base illisible : 500, pas une page fausse.
-	if w := lire(t, m.Page(func() (int, error) { return 0, errors.New("panne") }), "GET", "/metrics"); w.Code != http.StatusInternalServerError {
+	if w := lire(t, m.Page(func() (int, int, error) { return 0, 0, errors.New("panne") }), "GET", "/metrics"); w.Code != http.StatusInternalServerError {
 		t.Errorf("base en panne : %d", w.Code)
 	}
 }

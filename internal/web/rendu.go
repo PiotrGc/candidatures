@@ -32,7 +32,7 @@ var fichiersStatiques embed.FS
 // nomsPages : une page = base.html (le squelette) + feuille.html (la fenêtre d'ajout et de modification)
 // + onglets.html (la navigation, V0.3)
 // + son propre fichier, qui définit le bloc « contenu ».
-var nomsPages = []string{"connexion", "liste", "fiche", "confirmer", "erreur", "aujourdhui", "bilan", "importer", "reglages"}
+var nomsPages = []string{"connexion", "liste", "fiche", "confirmer", "erreur", "aujourdhui", "bilan", "importer", "reglages", "pistes"}
 
 // chargerPages lit et vérifie tous les gabarits au démarrage. html/template échappe chaque valeur selon
 // l'endroit où elle tombe : dans du texte, « < » devient « &lt; » ; dans un href, une adresse

@@ -47,6 +47,10 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V0.5** : l'image Docker (`scratch`, nobody, lecture seule, 20 Mo), la CI (tests, image testée, publication sur GHCR à chaque tag) et la page `/metrics` sur un second port
 - [x] **V0.6** : dans le homelab (dépôt `homelab`, V1.2) : son propre site par Tailscale (port 8443), ses métriques dans Prometheus, et la copie cohérente de la base pour la sauvegarde (`-copie-vers`, un `VACUUM INTO`, sans arrêter l'app)
 - [x] **V1.0** : la livraison : mes vraies candidatures importées, le « + » en haut à droite sur téléphone, des tests de bout en bout (Playwright) sur PC et téléphone, en sombre et en clair
+- [ ] **V1.1** : chercher des entreprises (l'API officielle `recherche-entreprises.api.gouv.fr`) et préparer des brouillons Gmail, que j'envoie moi-même : l'app n'envoie jamais de mail
+- [ ] **V1.2** : le nombre de candidatures à relancer dans `/metrics`, pour que le homelab m'envoie une notification sur le téléphone (Alertmanager et ntfy)
+- [ ] **V1.3** : une recherche 20 fois plus rapide, jusqu'à 450 brouillons par jour préparés en arrière-plan, un vrai menu de Réglages et un onglet « Chercher »
+- [ ] **V1.4** : une seconde source, La bonne alternance : les entreprises repérées par l'État comme susceptibles de recruter en alternance
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
@@ -67,7 +71,7 @@ docker run -d -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL --security-opt n
   -v candidatures-data:/data -v "$PWD/mdp.secret:/run/secrets/mot_de_passe:ro" ghcr.io/piotrgc/candidatures:v0.5.0
 ```
 
-Le fichier du secret doit être lisible par nobody dans le conteneur (`chmod 644`, dans un dossier à soi seul). La page `/metrics` (Prometheus) ne s'ouvre qu'avec `-adresse-metriques` : sur son propre port, sans mot de passe, donc jamais publiée hors du réseau de Prometheus. Elle compte les requêtes par route (le motif, comme `GET /candidatures/{id}` : jamais un identifiant ni un nom d'entreprise), leur durée, et le nombre de candidatures. Tests de l'image : `docker build -t candidatures:test . && bash scripts/test-image.sh candidatures:test`.
+Le fichier du secret doit être lisible par nobody dans le conteneur (`chmod 644`, dans un dossier à soi seul). La page `/metrics` (Prometheus) ne s'ouvre qu'avec `-adresse-metriques` : sur son propre port, sans mot de passe, donc jamais publiée hors du réseau de Prometheus. Elle compte les requêtes par route (le motif, comme `GET /candidatures/{id}` : jamais un identifiant ni un nom d'entreprise), leur durée, le nombre de candidatures, et depuis la V1.2 celui des candidatures à relancer aujourd'hui (`candidatures_a_relancer`, pour l'alerte du homelab). Tests de l'image : `docker build -t candidatures:test . && bash scripts/test-image.sh candidatures:test`.
 
 ## Lancer les tests
 Sous Linux, avec Docker, sans rien installer d'autre :
@@ -103,6 +107,8 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 | `internal/candidature` | les règles, sans base ni HTTP : `Jour` (une date sans heure, lue à Paris), statuts, relance, semaine |
 | `internal/base` | SQLite : réglages, migrations numérotées, candidatures et historique, sessions, pièces jointes |
 | `internal/pieces` | les pièces jointes : types acceptés (extension et premiers octets), nom affiché, rangement sur le disque |
+| `internal/pistes` | la recherche d'entreprises (V1.1) : l'annuaire officiel et La bonne alternance (V1.4, `lba.go`), le site deviné, l'adresse générique, un client HTTP protégé contre le SSRF |
+| `internal/brouillons` | le mail de candidature (texte et CV) et son dépôt dans les Brouillons Gmail par IMAP ; aucun envoi |
 | `internal/metriques` | la page `/metrics`, au format de Prometheus, écrite à la main |
 | `internal/web` | le site : routes, connexion, écrans (`gabarits/`), CSS et JS (`statique/`), tout embarqué dans le binaire |
 | `design/planche.html` | la planche de design validée (trois maquettes, sombre et clair) |
@@ -134,10 +140,29 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 - **Les données ne sont jamais enfermées** (V0.4) : `/export.json` garde chaque ligne telle qu'en base, et se restaure dans une app vide (tout ou rien, chaque ligne vérifiée par la base puis par les règles du code). `/export.csv` s'ouvre dans un tableur : point-virgule, BOM UTF-8, et les cellules qui commencent par `=`, `+`, `-` ou `@` sont neutralisées (injection de formule). Le contenu des pièces jointes n'est pas dans l'export : il est dans la sauvegarde du volume.
 - **Les réglages d'apparence** (V0.4) sont gardés en base et posés par le serveur sur `<html>` (`data-theme`, `data-accent`…) : aucun JavaScript, et chaque thème croisé avec chaque accent passe AA (`scripts/contraste.py`).
 
+## Chercher des entreprises et préparer des brouillons (V1.1)
+- **Les pistes** : l'app interroge l'API officielle des entreprises (le numérique, en Île-de-France, 3 salariés et plus, actives), devine le site de chacune à partir de son nom ou de son sigle, puis cherche une adresse générique sur ses pages contact, carrières et mentions légales. Une adresse de recrutement est préférée à une adresse de contact ; une adresse nominative (`prenom.nom`), noreply, dpo, presse ou commerciale n'est jamais gardée ; une adresse cachée aux robots (Cloudflare) n'est jamais décodée. Pas de doublon (SIREN, adresse).
+- **Prudente sur le réseau** (SSRF) : HTTPS seulement, port 443, l'adresse IP vérifiée au moment de la connexion (après la résolution DNS et à chaque redirection : jamais une adresse privée, de bouclage ou de Tailscale), 3 redirections, 8 s et 1 Mio au plus par page.
+- **Rapide, comme mon ancien script** (V1.3, mon choix) : 20 sites lus en même temps, un User-Agent de navigateur (Chrome), et `robots.txt` n'est plus lu. Seule l'API de l'État garde sa pause (7 appels par seconde). Une page de 25 entreprises prend moins d'une minute, et une recherche peut aller jusqu'à 20 pages.
+- **Les brouillons** : un modèle de mail (objet et texte, `{entreprise}` remplacé) et un CV en PDF, réglés dans l'app (dans la base et le volume, jamais dans ce dépôt). L'app range chaque mail dans les Brouillons d'une adresse Gmail dédiée, par IMAP (`APPEND`, le dossier trouvé par son attribut `\Drafts`), avec un mot de passe d'application lu dans un secret Docker. **Elle n'envoie jamais de mail** : aucun code SMTP, et un test le vérifie. Au plus 20 brouillons par jour par défaut, réglable jusqu'à 450 (V1.3). Ils sont préparés en arrière-plan, sur une seule connexion IMAP (une seule identification, même pour 450 brouillons), et la page des pistes montre l'avancement.
+
+## La bonne alternance (V1.4)
+- **Une seconde source**, au choix sur la page Chercher : les « recruteurs » de [La bonne alternance](https://labonnealternance.apprentissage.beta.gouv.fr), des entreprises repérées par l'État comme susceptibles de recruter en alternance sans avoir publié d'offre. Une candidature spontanée y a de meilleures chances.
+- **Par son API publique** (`GET /api/job/v1/search`), avec une clé gratuite (compte sur `api.apprentissage.beta.gouv.fr`, clé « production »), lue dans un secret Docker (`-lba-cle`). Un appel par métier de l'informatique (codes ROME M1805, M1806, M1810, M1802, M1801), une pause d'une seconde entre deux appels (la limite est de 60 par minute).
+- **Ses recruteurs n'ont ni site ni e-mail** : ils passent par le même chemin que l'annuaire (le site deviné d'après le nom, puis une adresse générique). Essai du 17/12/2026 dans les Hauts-de-Seine : 263 entreprises, 69 pistes en une minute, plus d'une sur quatre (l'annuaire : environ une sur dix).
+
+## Les Réglages et la navigation (V1.3)
+- **Un menu** (`/reglages`), avec une page par section : Apparence, Mail de candidature (modèle, CV, brouillons par jour), Tes données (export, restauration, import de la note Obsidian).
+- **Un 4e onglet, « Chercher »**, mène à la recherche d'entreprises et aux brouillons.
+
 ## Limites connues
+- **450 brouillons par jour depuis ma boîte personnelle** : l'app ne fait que les ranger, mais en envoyer des centaines par jour peut faire prendre ma boîte pour un spammeur par Google. C'est moi qui règle le plafond, et moi qui envoie.
+- **Les sites ne savent pas qu'un robot les lit** (User-Agent de Chrome, `robots.txt` ignoré), mon choix du 17/12/2026.
 - **Un seul utilisateur.** Le blocage après 5 mauvais mots de passe vaut pour tout le monde (voir plus haut).
 - **Les pièces jointes ne sont pas dans l'export JSON**, seulement leur liste : elles sont dans la sauvegarde du volume.
 - **Le CSV ne se réimporte pas** : il est fait pour être lu. Le JSON, lui, se restaure, dans une app vide.
 - **Safari n'est pas dans les tests automatiques** : WebKit refuse le cookie de session (`Secure`) en HTTP, même sur `localhost`. Le « téléphone » des tests est Chromium à la taille d'un iPhone ; le vrai Safari est testé à la main, par Tailscale (HTTPS).
 - **Le cookie de session est aussi envoyé aux autres ports du même hôte** (un port sépare les origines, pas les cookies) : dans le homelab, Caddy le retire avant serveur-http et Grafana.
 - **L'import d'un statut au-delà d'« envoyée »** date sa réponse du jour d'envoi : la note Obsidian n'a pas cette date.
+- **La recherche de pistes devine le site** à partir du nom de l'entreprise : environ une entreprise sur dix donne une adresse (beaucoup n'ont qu'un formulaire de contact, ou un nom de domaine impossible à deviner). Chaque brouillon est relu avant l'envoi.
+- **Le mot de passe d'application** est déconseillé par Google en général (il préfère OAuth) : c'est le seul moyen simple pour un robot sans navigateur, et il ne sert qu'à une adresse dédiée.

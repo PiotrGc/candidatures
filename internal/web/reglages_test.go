@@ -81,14 +81,14 @@ func TestReglagesApparence(t *testing.T) {
 	absent(t, "accueil par défaut", r, "data-transparence")
 
 	attendre(t, "enregistrer", e.post("/reglages", url.Values{"mode": {"clair"}, "theme": {"sable"}, "accent": {"prune"},
-		"transparence": {"reduite"}}), http.StatusSeeOther, "/reglages")
+		"transparence": {"reduite"}}), http.StatusSeeOther, "/reglages/apparence")
 	// Chaque page, même une erreur, porte les réglages.
 	for _, chemin := range []string{"/", "/candidatures", "/bilan", "/reglages", "/nimporte/quoi"} {
 		contient(t, chemin, e.get(chemin), `data-mode="clair" data-theme="sable" data-accent="prune" data-transparence="reduite">`,
 			`<meta name="color-scheme" content="light">`)
 	}
-	// La page Réglages montre les choix cochés.
-	contient(t, "page réglages", e.get("/reglages"), `value="clair" checked`, `value="sable" checked`, `value="prune" checked`,
+	// La page Apparence montre les choix cochés.
+	contient(t, "page apparence", e.get("/reglages/apparence"), `value="clair" checked`, `value="sable" checked`, `value="prune" checked`,
 		`value="reduite" checked`)
 
 	// Case décochée : la transparence revient.
@@ -234,4 +234,26 @@ func TestReglagesSansConnexionNiAutreOrigine(t *testing.T) {
 	if got, _ := e.base.LireReglages(); got.Mode != "appareil" {
 		t.Errorf("réglages changés : %+v", got)
 	}
+}
+
+// V1.3 : /reglages est un menu de trois entrées ; chaque section a sa page, avec un lien de retour ; une
+// section inconnue répond 404.
+func TestMenuDesReglages(t *testing.T) {
+	e := nouvelEssai(t)
+	e.connecter()
+	r := e.get("/reglages")
+	contient(t, "menu", r, `href="/reglages/apparence"`, `href="/reglages/mail"`, `href="/reglages/donnees"`)
+	absent(t, "menu", r, `name="theme"`, `name="objet"`, `action="/reglages/restaurer"`)
+	for chemin, attendu := range map[string]string{"/reglages/apparence": `name="theme"`, "/reglages/mail": `name="objet"`,
+		"/reglages/donnees": `action="/reglages/restaurer"`} {
+		r := e.get(chemin)
+		contient(t, chemin, r, attendu, `href="/reglages">‹ Réglages</a>`)
+	}
+	contient(t, "données", e.get("/reglages/donnees"), `href="/importer"`, `href="/export.json"`)
+	if r := e.get("/reglages/inconnue"); r.statut != http.StatusNotFound {
+		t.Errorf("section inconnue : %d", r.statut)
+	}
+	// L'onglet Chercher mène à la recherche d'entreprises, et il est marqué sur sa page.
+	contient(t, "onglet", e.get("/"), `href="/pistes">`)
+	contient(t, "page des pistes", e.get("/pistes"), `href="/pistes" aria-current="page"`)
 }

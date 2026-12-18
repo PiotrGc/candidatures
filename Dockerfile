@@ -20,6 +20,10 @@ RUN mkdir /out/data
 
 FROM scratch
 COPY --from=build /out/candidatures /candidatures
+# Les autorités de certification (V1.1) : l'app ouvre des connexions HTTPS (l'API des entreprises, les sites,
+# l'IMAP de Gmail) et doit pouvoir vérifier leurs certificats. « scratch » n'en a aucune : on reprend celles
+# de l'image de construction (Alpine, paquet ca-certificates), épinglée par digest comme elle.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 # /data appartient à nobody (65534) : un volume neuf monté dessus prend ce propriétaire, et l'app peut y
 # écrire sa base et ses pièces jointes, tout le reste restant en lecture seule (--read-only).
 COPY --from=build --chown=65534:65534 /out/data /data

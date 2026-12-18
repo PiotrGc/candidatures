@@ -201,6 +201,15 @@ type pageFiche struct {
 	Pieces                                   []lignePiece // les pièces jointes, rangées par sorte (pieces.go)
 	Sortes                                   []choix      // les boutons de sorte du formulaire d'envoi
 	ErreurPiece                              string       // le refus d'un envoi (mauvais type, trop gros…)
+	// V1.1 : la piste (trouvée par la recherche d'entreprises), et le refus d'un brouillon.
+	Piste       *lignePiste
+	ErreurPiste string
+}
+
+// lignePiste : la piste d'une candidature, sur sa fiche.
+type lignePiste struct {
+	Siren, Adresse, Page, BrouillonLe string
+	APreparer                         bool // « à envoyer » et pas encore de brouillon
 }
 
 // libellesPassages : le texte du bouton qui mène à chaque statut.
@@ -267,6 +276,10 @@ func (a *App) pageDeFiche(cand c.Candidature, erreur string, fe *feuille) (pageF
 		return pageFiche{}, err
 	}
 	jour := a.aujourdhui()
+	piste, aPiste, err := a.base.PisteDe(cand.ID)
+	if err != nil {
+		return pageFiche{}, err
+	}
 	p := pageFiche{Titre: cand.Entreprise, ID: cand.ID, Entreprise: cand.Entreprise, Poste: cand.Poste,
 		Type: libellesTypes[cand.Type], Lien: cand.Lien, LienCourt: lienCourt(cand.Lien), Lieu: cand.Lieu,
 		Source: cand.Source, Notes: cand.Notes, Statut: cand.Statut, StatutLibelle: cand.Statut.Libelle(),
@@ -274,6 +287,13 @@ func (a *App) pageDeFiche(cand c.Candidature, erreur string, fe *feuille) (pageF
 		ARelancer: cand.ARelancer(jour, c.DelaiRelance), Aujourdhui: jour.String(), Erreur: erreur, Feuille: fe}
 	if le, ok := cand.RelanceLe(c.DelaiRelance); ok {
 		p.RelanceLe = dateLongue(le)
+	}
+	if aPiste {
+		p.Piste = &lignePiste{Siren: piste.Siren, Adresse: piste.Adresse, Page: piste.Page,
+			APreparer: piste.BrouillonLe.IsZero() && cand.Statut == c.AEnvoyer}
+		if !piste.BrouillonLe.IsZero() {
+			p.Piste.BrouillonLe = dateLongue(piste.BrouillonLe)
+		}
 	}
 	for _, s := range c.Statuts() {
 		if c.PeutPasser(cand.Statut, s) {
