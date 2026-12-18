@@ -45,7 +45,8 @@ type Chercheur interface {
 type recherche struct {
 	mu                                   sync.Mutex
 	enCours                              bool
-	departement, source                  string // source : "annuaire" ou "lba" (V1.4)
+	departement                          string
+	lba                                  int // V1.6 : les entreprises de La bonne alternance ajoutées à la recherche
 	page, pages                          int
 	vues, trouvees, sansAdresse, connues int
 	erreur, annonce                      string // annonce : un message à montrer une fois (brouillons, refus)
@@ -57,7 +58,8 @@ type recherche struct {
 // etatRecherche : une copie de l'état, pour la page.
 type etatRecherche struct {
 	EnCours                              bool
-	Departement, Source                  string
+	Departement                          string
+	LBA                                  int
 	Page, Pages                          int
 	Vues, Trouvees, SansAdresse, Connues int
 	Erreur                               string
@@ -68,7 +70,7 @@ type etatRecherche struct {
 func (r *recherche) copie() etatRecherche {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return etatRecherche{r.enCours, r.departement, r.source, r.page, r.pages, r.vues, r.trouvees, r.sansAdresse, r.connues, r.erreur,
+	return etatRecherche{r.enCours, r.departement, r.lba, r.page, r.pages, r.vues, r.trouvees, r.sansAdresse, r.connues, r.erreur,
 		r.preparation, r.prepares, r.aPreparer}
 }
 
@@ -147,10 +149,6 @@ const pagesMax = 20
 // pour un département, en arrière-plan. Une seule à la fois : une seconde demande est refusée.
 func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 	dep := r.PostFormValue("departement")
-	source := r.PostFormValue("source")
-	if source == "" {
-		source = "annuaire"
-	}
 	page, err := strconv.Atoi(r.PostFormValue("page"))
 	nombre, errN := strconv.Atoi(r.PostFormValue("pages"))
 	if r.PostFormValue("pages") == "" {
@@ -160,11 +158,7 @@ func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 	for _, d := range pistes.DepartementsIDF {
 		valide = valide || d == dep
 	}
-	if source == "lba" && a.cleLBA == "" {
-		a.erreur(w, http.StatusBadRequest, "Recherche impossible", "La bonne alternance demande une clé d'API (dans le homelab : -lba-cle et son secret).")
-		return
-	}
-	if !valide || (source != "annuaire" && source != "lba") || err != nil || page < 1 || page > 400 || errN != nil || nombre < 1 || nombre > pagesMax {
+	if !valide || err != nil || page < 1 || page > 400 || errN != nil || nombre < 1 || nombre > pagesMax {
 		a.erreur(w, http.StatusBadRequest, "Recherche impossible", fmt.Sprintf("Choisis un département d'Île-de-France, une page entre 1 et 400, et de 1 à %d pages.", pagesMax))
 		return
 	}
@@ -175,23 +169,22 @@ func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/pistes", http.StatusSeeOther)
 		return
 	}
-	a.recherche.enCours, a.recherche.departement, a.recherche.source, a.recherche.page = true, dep, source, page
+	a.recherche.enCours, a.recherche.departement, a.recherche.page, a.recherche.lba = true, dep, page, 0
 	a.recherche.vues, a.recherche.trouvees, a.recherche.sansAdresse, a.recherche.connues, a.recherche.erreur = 0, 0, 0, 0, ""
 	a.recherche.mu.Unlock()
 	a.attente.Add(1)
 	go func() {
 		defer a.attente.Done()
-		if source == "lba" {
-			a.chercherLBA(dep)
-		} else {
-			a.chercher(dep, page, nombre)
-		}
+		a.chercher(dep, page, nombre)
 	}()
 	http.Redirect(w, r, "/pistes", http.StatusSeeOther)
 }
 
-// chercher : la recherche elle-même, en arrière-plan, 40 minutes au plus, page après page. Chaque entreprise
-// trouvée devient une candidature « à envoyer » (alternance, source « Recherche d'entreprises ») avec sa piste.
+// chercher : la recherche elle-même, en arrière-plan, 40 minutes au plus. V1.6, demande de Piotr : les deux
+// sources ensemble. À la page 1, d'abord les recruteurs de La bonne alternance (si la clé est réglée ; ils
+// visent mieux, et l'API rend tout le département d'un coup : inutile de la relancer aux pages suivantes),
+// puis l'annuaire, page après page. Une entreprise présente dans les deux n'est examinée qu'une fois (son
+// SIREN). Chaque entreprise trouvée devient une candidature « à envoyer » avec sa piste et sa source.
 func (a *App) chercher(dep string, premiere, nombre int) {
 	ctx, annuler := context.WithTimeout(context.Background(), 40*time.Minute)
 	defer annuler()
@@ -200,6 +193,19 @@ func (a *App) chercher(dep string, premiere, nombre int) {
 		a.recherche.enCours = false
 		a.recherche.mu.Unlock()
 	}()
+	if premiere == 1 && a.cleLBA != "" {
+		es, err := a.chercheur.RecruteursLBA(ctx, a.cleLBA, dep)
+		a.recherche.mu.Lock()
+		a.recherche.lba = len(es)
+		if err != nil { // l'annuaire reste utile : on continue sans La bonne alternance
+			a.recherche.erreur = "La bonne alternance n'a pas répondu (" + err.Error() + ") : seul l'annuaire a été lu."
+			log.Printf("La bonne alternance : %v", err)
+		}
+		a.recherche.mu.Unlock()
+		if !a.examiner(ctx, es, "La bonne alternance") {
+			return
+		}
+	}
 	for page := premiere; page < premiere+nombre && ctx.Err() == nil; page++ {
 		es, pages, err := a.chercheur.Entreprises(ctx, dep, page)
 		a.recherche.mu.Lock()
@@ -213,27 +219,6 @@ func (a *App) chercher(dep string, premiere, nombre int) {
 			return
 		}
 	}
-}
-
-// chercherLBA : les recruteurs de La bonne alternance d'un département (V1.4), en arrière-plan, 40 minutes au
-// plus. Un seul « tour » : l'API rend tout d'un coup (un appel par métier).
-func (a *App) chercherLBA(dep string) {
-	ctx, annuler := context.WithTimeout(context.Background(), 40*time.Minute)
-	defer annuler()
-	defer func() {
-		a.recherche.mu.Lock()
-		a.recherche.enCours = false
-		a.recherche.mu.Unlock()
-	}()
-	es, err := a.chercheur.RecruteursLBA(ctx, a.cleLBA, dep)
-	a.recherche.mu.Lock()
-	a.recherche.page, a.recherche.pages = 1, 1
-	if err != nil {
-		a.recherche.erreur = phrase(err)
-		log.Printf("La bonne alternance : %v", err)
-	}
-	a.recherche.mu.Unlock()
-	a.examiner(ctx, es, "La bonne alternance")
 }
 
 // sitesEnParallele : les entreprises examinées en même temps (V1.3, comme le script de Piotr : 20).

@@ -251,8 +251,10 @@ muter "doublons de LBA gardés" $F 'strings.Trim(l.Siret, "0123456789") != "" ||
 muter "recruteur hors d'Île-de-France gardé" $F '			if m == nil || !dansIDF(m[1][:2]) {' '			if m == nil {' $M
 muter "clé refusée mal dite" $F '		case statut == http.StatusUnauthorized || statut == http.StatusForbidden:' '		case false:' $M
 M=./internal/web/
-muter "LBA sans clé lancée" internal/web/pistes.go '	if source == "lba" && a.cleLBA == "" {' '	if false {' $M
-muter "source notée Annuaire pour LBA" internal/web/pistes.go '	a.examiner(ctx, es, "La bonne alternance")' '	a.examiner(ctx, es, "Recherche d'"'"'entreprises")' $M
+# V1.6 : les deux sources en une recherche, La bonne alternance à la page 1 seulement.
+muter "LBA relancée à chaque page" internal/web/pistes.go '	if premiere == 1 && a.cleLBA != "" {' '	if a.cleLBA != "" {' $M
+muter "LBA appelée sans clé" internal/web/pistes.go '	if premiere == 1 && a.cleLBA != "" {' '	if premiere == 1 {' $M
+muter "source notée Annuaire pour LBA" internal/web/pistes.go '!a.examiner(ctx, es, "La bonne alternance")' '!a.examiner(ctx, es, "Recherche d'"'"'entreprises")' $M
 M=./cmd/candidatures/
 muter "clé avec des espaces acceptée" cmd/candidatures/main.go 'len(cle) > 4096 || strings.ContainsAny(cle, " \t\r\n") {' 'len(cle) > 4096 {' $M
 M=./internal/web/ # le témoin teste le paquet de pages.go
