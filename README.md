@@ -1,5 +1,33 @@
 # candidatures
 
+[![CI](https://github.com/PiotrGc/candidatures/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PiotrGc/candidatures/actions/workflows/ci.yml)
+
+L'app web avec laquelle je suis mes candidatures de stage et d'alternance. Elle est écrite en Go avec SQLite et des pages rendues par le serveur, dans un style inspiré du Liquid Glass d'Apple. Elle tourne dans mon homelab et Playwright la teste sur PC et sur téléphone.
+
+<p>
+  <img src="docs/liste.png" alt="La liste des candidatures sur PC, en mode sombre" width="68%">
+  <img src="docs/telephone.png" alt="L'accueil sur téléphone : le compteur de la semaine et les relances" width="28%">
+</p>
+
+Les captures montrent des données fictives : `docs/demo-fictive.md`, importé dans une app vide.
+
+```mermaid
+flowchart LR
+    nav["Navigateur (PC, iPhone)"] -- "HTTPS par Tailscale" --> caddy["Caddy (homelab)"]
+    caddy --> web["internal/web<br/>routes, gabarits, CSP"]
+    web --> regles["internal/candidature<br/>statuts, relance à J+10"]
+    web --> pieces["internal/pieces<br/>pièces jointes"]
+    web --> base["internal/base"]
+    base --> sqlite[("SQLite")]
+    prom["Prometheus"] -- "2e port" --> metriques["internal/metriques"]
+```
+
+## Ce que j'ai appris
+- Écrire des règles métier (statuts, passages permis, relance à J+10, des jours lus à l'heure de Paris) et les faire défendre aussi par la base, avec des tables `STRICT` et des contraintes `CHECK`.
+- Sécuriser une app web sans framework : une CSP stricte, la protection CSRF, un cookie `__Host-`, et des pièces jointes vérifiées sur leurs premiers octets, d'après la fiche OWASP.
+- Tester ce que voit l'utilisateur. Playwright fait 12 tests sur 12, PC et téléphone, en sombre et en clair, dans la CI.
+- Livrer une image `scratch` de 20 Mo, et sauvegarder la base sans arrêter l'app (`VACUUM INTO`).
+
 Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/homelab), pour suivre mes candidatures de stage, d'alternance puis d'emploi :
 - les statuts ;
 - la relance au bout de 10 jours sans réponse ;
@@ -19,11 +47,12 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V0.5** : l'image Docker (`scratch`, nobody, lecture seule, 20 Mo), la CI (tests, image testée, publication sur GHCR à chaque tag) et la page `/metrics` sur un second port
 - [x] **V0.6** : dans le homelab (dépôt `homelab`, V1.2) : son propre site par Tailscale (port 8443), ses métriques dans Prometheus, et la copie cohérente de la base pour la sauvegarde (`-copie-vers`, un `VACUUM INTO`, sans arrêter l'app)
 - [x] **V1.0** : la livraison : mes vraies candidatures importées, le « + » en haut à droite sur téléphone, des tests de bout en bout (Playwright) sur PC et téléphone, en sombre et en clair
-- [ ] **V1.1** : chercher des entreprises (l'API officielle `recherche-entreprises.api.gouv.fr`) et préparer des brouillons Gmail, que j'envoie moi-même : l'app n'envoie jamais de mail
-- [ ] **V1.2** : le nombre de candidatures à relancer dans `/metrics`, pour que le homelab m'envoie une notification sur le téléphone (Alertmanager et ntfy)
-- [ ] **V1.3** : une recherche 20 fois plus rapide, jusqu'à 450 brouillons par jour préparés en arrière-plan, un vrai menu de Réglages et un onglet « Chercher »
-- [ ] **V1.4** : une seconde source, La bonne alternance : les entreprises repérées par l'État comme susceptibles de recruter en alternance
+- [x] **V1.1** : chercher des entreprises (l'API officielle `recherche-entreprises.api.gouv.fr`) et préparer des brouillons Gmail, que j'envoie moi-même : l'app n'envoie jamais de mail (testée le 18/12/2026)
+- [x] **V1.2** : le nombre de candidatures à relancer dans `/metrics`, pour que le homelab m'envoie une notification sur le téléphone (Alertmanager et ntfy) (testée le 18/12/2026)
+- [x] **V1.3** : une recherche 20 fois plus rapide, jusqu'à 450 brouillons par jour préparés en arrière-plan, un vrai menu de Réglages et un onglet « Chercher » (testée le 18/12/2026)
+- [x] **V1.4** : une seconde source, La bonne alternance : les entreprises repérées par l'État comme susceptibles de recruter en alternance (testée le 18/12/2026)
 - [ ] **V1.5** : `GET /api/relances`, les relances du jour en JSON pour [vigie](https://github.com/PiotrGc/vigie), le tableau de bord du terminal ; protégée par un jeton (`-jeton-vigie`), sans session
+- [x] **V1.6** : une seule recherche dans les deux sources : La bonne alternance d'abord (à la page 1), puis l'annuaire ; chaque candidature garde sa source (testée le 18/12/2026)
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
@@ -128,7 +157,8 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 - Un jeton se tire au hasard : `openssl rand -hex 32` (64 caractères), rangé dans le coffre.
 
 ## La bonne alternance (V1.4)
-- **Une seconde source**, au choix sur la page Chercher : les « recruteurs » de [La bonne alternance](https://labonnealternance.apprentissage.beta.gouv.fr), des entreprises repérées par l'État comme susceptibles de recruter en alternance sans avoir publié d'offre. Une candidature spontanée y a de meilleures chances.
+- **Les deux sources en une recherche** (V1.6, à ma demande) : à la page 1, La bonne alternance d'abord (elle rend tout le département d'un coup), puis l'annuaire page après page. Une entreprise présente dans les deux n'est examinée qu'une fois (son SIREN), et chaque candidature garde la source qui l'a trouvée.
+- **Une seconde source** : les « recruteurs » de [La bonne alternance](https://labonnealternance.apprentissage.beta.gouv.fr), des entreprises repérées par l'État comme susceptibles de recruter en alternance sans avoir publié d'offre. Une candidature spontanée y a de meilleures chances.
 - **Par son API publique** (`GET /api/job/v1/search`), avec une clé gratuite (compte sur `api.apprentissage.beta.gouv.fr`, clé « production »), lue dans un secret Docker (`-lba-cle`). Un appel par métier de l'informatique (codes ROME M1805, M1806, M1810, M1802, M1801), une pause d'une seconde entre deux appels (la limite est de 60 par minute).
 - **Ses recruteurs n'ont ni site ni e-mail** : ils passent par le même chemin que l'annuaire (le site deviné d'après le nom, puis une adresse générique). Essai du 17/12/2026 dans les Hauts-de-Seine : 263 entreprises, 69 pistes en une minute, plus d'une sur quatre (l'annuaire : environ une sur dix).
 

@@ -56,8 +56,12 @@ var pagesFausses = map[string]string{
 // lectures : le nombre de pages lues par le faux chercheur (une entreprise déjà connue n'en coûte aucune).
 var lectures atomic.Int64
 
-// RecruteursLBA : deux recruteurs de La bonne alternance (V1.4), dont Atelier Nord, déjà trouvé par l'annuaire.
+// appelsLBA : le nombre d'appels à La bonne alternance.
+var appelsLBA atomic.Int64
+
+// RecruteursLBA : deux recruteurs de La bonne alternance (V1.4), dont Atelier Nord, aussi dans l'annuaire.
 func (fauxChercheur) RecruteursLBA(_ context.Context, cle, dep string) ([]pistes.Entreprise, error) {
+	appelsLBA.Add(1)
 	if cle != "cle-lba-fictive" || dep != "92" {
 		return nil, errors.New("clé ou département inattendus")
 	}
@@ -397,33 +401,36 @@ func TestPreparationUneSeuleFois(t *testing.T) {
 	}
 }
 
-// V1.4 : La bonne alternance, une seconde source. Ses recruteurs passent par le même chemin (site deviné,
-// adresse générique) ; une entreprise déjà connue n'est pas recréée ; sans clé, la source n'est pas proposée.
-func TestRechercheLBA(t *testing.T) {
+// V1.6 : les deux sources en une recherche. À la page 1, La bonne alternance d'abord, puis l'annuaire ; une
+// entreprise dans les deux (Atelier Nord) n'est examinée qu'une fois, avec la source qui l'a trouvée en
+// premier ; aux pages suivantes, La bonne alternance n'est pas relancée ; sans clé, l'annuaire seul.
+func TestRechercheDeuxSources(t *testing.T) {
 	e := nouvelEssai(t, avecPistes(&fauxGmail{}, true), func(cfg *Config) { cfg.CleLBA = "cle-lba-fictive" })
 	e.connecter()
-	e.chercherEtAttendre("92", "1") // l'annuaire d'abord : Atelier Nord, Kestrel, Lumen Studio, Orion Data
-	attendre(t, "POST /pistes (lba)", e.post("/pistes", url.Values{"departement": {"92"}, "page": {"1"}, "source": {"lba"}}), http.StatusSeeOther, "/pistes")
-	var r reponse
-	for debut := time.Now(); time.Since(debut) < 5*time.Second; time.Sleep(20 * time.Millisecond) {
-		if r = e.get("/pistes"); !strings.Contains(r.corps, "Recherche en cours") {
-			break
+	avant := appelsLBA.Load()
+	r := e.chercherEtAttendre("92", "1")
+	contient(t, "fin", r, "avec 2 entreprise(s) de La bonne alternance", "5 piste(s) trouvée(s)", "1 déjà connue(s)")
+	if n := appelsLBA.Load() - avant; n != 1 {
+		t.Errorf("%d appels à La bonne alternance, attendu 1", n)
+	}
+	for nom, source := range map[string]string{"Nova Logiciel": "La bonne alternance", "Atelier Nord": "La bonne alternance", "Kestrel": "Recherche d'entreprises"} {
+		if cand, _ := e.base.Obtenir(e.idDe(nom)); cand.Source != source {
+			t.Errorf("%s : source %q, attendu %q", nom, cand.Source, source)
 		}
 	}
-	contient(t, "fin", r, "La bonne alternance)", "1 piste(s) trouvée(s)", "1 déjà connue(s)")
-	cand, _ := e.base.Obtenir(e.idDe("Nova Logiciel"))
-	if p, ok, _ := e.base.PisteDe(cand.ID); !ok || p.Adresse != "recrutement@nova-logiciel.fr" || cand.Source != "La bonne alternance" {
-		t.Errorf("piste de La bonne alternance : %+v, %+v", cand, p)
+	// Page 2 : l'annuaire seul.
+	avant = appelsLBA.Load()
+	e.chercherEtAttendre("92", "2")
+	if n := appelsLBA.Load() - avant; n != 0 {
+		t.Errorf("La bonne alternance relancée à la page 2 (%d appels)", n)
 	}
-	// Sans clé : la source est grisée, et un formulaire bricolé est refusé.
+	// Sans clé : l'annuaire seul, sans erreur.
 	sans := nouvelEssai(t, avecPistes(&fauxGmail{}, true))
 	sans.connecter()
-	contient(t, "sans clé", sans.get("/pistes"), `value="lba" disabled`)
-	if r := sans.post("/pistes", url.Values{"departement": {"92"}, "page": {"1"}, "source": {"lba"}}); r.statut != http.StatusBadRequest {
-		t.Errorf("La bonne alternance sans clé : %d", r.statut)
-	}
-	if r := sans.post("/pistes", url.Values{"departement": {"92"}, "page": {"1"}, "source": {"inconnue"}}); r.statut != http.StatusBadRequest {
-		t.Errorf("source inconnue : %d", r.statut)
+	avant = appelsLBA.Load()
+	contient(t, "sans clé", sans.chercherEtAttendre("92", "1"), "4 piste(s) trouvée(s)", "La bonne alternance demande une clé")
+	if n := appelsLBA.Load() - avant; n != 0 {
+		t.Errorf("La bonne alternance appelée sans clé (%d appels)", n)
 	}
 }
 
