@@ -51,7 +51,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V1.2** : le nombre de candidatures à relancer dans `/metrics`, pour que le homelab m'envoie une notification sur le téléphone (Alertmanager et ntfy) (testée le 18/12/2026)
 - [x] **V1.3** : une recherche 20 fois plus rapide, jusqu'à 450 brouillons par jour préparés en arrière-plan, un vrai menu de Réglages et un onglet « Chercher » (testée le 18/12/2026)
 - [x] **V1.4** : une seconde source, La bonne alternance : les entreprises repérées par l'État comme susceptibles de recruter en alternance (testée le 18/12/2026)
-- [ ] **V1.5** : `GET /api/relances`, les relances du jour en JSON pour [vigie](https://github.com/PiotrGc/vigie), le tableau de bord du terminal ; protégée par un jeton (`-jeton-vigie`), sans session
+- [x] **V1.5** : `GET /api/relances`, les relances du jour en JSON pour [vigie](https://github.com/PiotrGc/vigie), le tableau de bord du terminal ; protégée par un jeton (`-jeton-vigie`), sans session
 - [x] **V1.6** : une seule recherche dans les deux sources : La bonne alternance d'abord (à la page 1), puis l'annuaire ; chaque candidature garde sa source (testée le 18/12/2026)
 
 ## Lancer l'app en local
