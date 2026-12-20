@@ -3,7 +3,7 @@
 # qui « survit » montre un test qui manque.
 # Travaille sur une COPIE du dépôt : le dépôt monté en lecture seule n'est jamais modifié.
 # Lancer depuis la racine du dépôt (image Go épinglée, la même que pour les tests) :
-#   docker run --rm -v "$PWD":/src:ro -e GOCACHE=/tmp/c golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 sh /src/scripts/mutations.sh
+#   docker run --rm -v "$PWD":/src:ro -e GOCACHE=/tmp/c golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 sh /src/scripts/mutations.sh
 # Règles (kit Freelance, méthode § 6) : chaque mutation compile, change un résultat, et son motif n'apparaît
 # qu'une fois dans le fichier. Le code de sortie est le nombre de mutations qui survivent ou ne compilent pas.
 set -u

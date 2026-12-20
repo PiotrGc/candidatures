@@ -6,7 +6,7 @@
 # À la main : docker build -t candidatures .
 
 # Go épinglé par version ET par empreinte (digest) : le même Dockerfile donne la même image dans six mois.
-FROM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 WORKDIR /src
 # Les modules d'abord, seuls : tant que go.mod et go.sum ne changent pas, Docker garde cette étape en cache.
 COPY go.mod go.sum ./
