@@ -55,7 +55,7 @@ func TestArretPropreSurSIGTERM(t *testing.T) {
 	b.Fermer()
 	ctx, annuler := context.WithTimeout(context.Background(), 30*time.Second)
 	defer annuler()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestProcessusAide$")
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestProcessusAide$") // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- test : relance son propre binaire os.Args[0], arguments fixes
 	cmd.Env = append(os.Environ(), "CANDIDATURES_AIDE=1",
 		"CANDIDATURES_ARGS=-db "+filepath.Join(dossier, "c.db")+" -mot-de-passe "+secret+" -adresse 127.0.0.1:0 -adresse-metriques 127.0.0.1:0")
 	sortie, err := cmd.StdoutPipe()

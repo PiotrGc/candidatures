@@ -23,6 +23,7 @@ func TestRecruteursLBA(t *testing.T) {
 			t.Errorf("département : %q", r.URL.Query().Get("departements"))
 		}
 		// Le même recruteur revient pour deux métiers ; un autre est à Lyon ; un SIRET est faux.
+		// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter -- faux serveur httptest, corps constant
 		fmt.Fprintf(w, `{"jobs":[],"recruiters":[
 			{"workplace":{"name":"ATELIER NORD","siret":"10000000100012","location":{"address":"1 rue de la Paix 92100 BOULOGNE-BILLANCOURT"}}},
 			{"workplace":{"name":"KESTREL","brand":"Kestrel Labs","siret":"20000000200015","location":{"address":"2 quai Est 92000 NANTERRE"}}},

@@ -53,7 +53,7 @@ func TestReglages(t *testing.T) {
 	b, _ := nouvelle(t)
 	for pragma, attendu := range map[string]string{"journal_mode": "wal", "foreign_keys": "1", "busy_timeout": "5000", "temp_store": "2"} {
 		var v string
-		if err := b.db.QueryRow("PRAGMA " + pragma).Scan(&v); err != nil || v != attendu {
+		if err := b.db.QueryRow("PRAGMA " + pragma).Scan(&v); err != nil || v != attendu { // nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query -- test : la clé PRAGMA vient d'une table écrite en dur
 			t.Errorf("PRAGMA %s = %q (%v), attendu %q", pragma, v, err, attendu)
 		}
 	}

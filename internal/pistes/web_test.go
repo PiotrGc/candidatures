@@ -103,7 +103,7 @@ func TestLimitesDuNavigateur(t *testing.T) {
 	})
 	mux.HandleFunc("/grosse", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
-		w.Write([]byte(strings.Repeat("a", 3<<20)))
+		w.Write([]byte(strings.Repeat("a", 3<<20))) // nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- faux serveur httptest, corps constant
 	})
 	mux.HandleFunc("/image", func(w http.ResponseWriter, r *http.Request) { w.Header().Set("Content-Type", "image/png") })
 	sauts := 0
@@ -112,7 +112,7 @@ func TestLimitesDuNavigateur(t *testing.T) {
 		http.Redirect(w, r, "/boucle", http.StatusFound)
 	})
 	mux.HandleFunc("/vers-http", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "http://"+r.Host+"/page", http.StatusFound) // même serveur, mais en clair
+		http.Redirect(w, r, "http://"+r.Host+"/page", http.StatusFound) // même serveur, mais en clair // nosemgrep: go.lang.security.injection.open-redirect.open-redirect -- test : redirection vers le faux serveur lui-même (r.Host)
 	})
 	var srv *httptest.Server
 	srv = httptest.NewTLSServer(mux)
