@@ -65,6 +65,7 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	gmailSecret := options.String("gmail-mot-de-passe", "", "fichier qui contient le mot de passe d'application de cette adresse (un secret Docker)")
 	imap := options.String("imap", "imap.gmail.com:993", "serveur IMAP des brouillons (TLS)")
 	fichierLBA := options.String("lba-cle", "", "fichier qui contient la clé d'API de La bonne alternance (V1.4, un secret Docker ; vide : pas cette source)")
+	fichierVigie := options.String("jeton-vigie", "", "fichier qui contient le jeton de vigie, pour GET /api/relances (V1.5, un secret Docker ; vide : pas d'API)")
 	if err := options.Parse(args); err != nil {
 		return err
 	}
@@ -95,7 +96,12 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	}
 	cfg := web.Config{Base: b, MotDePasse: mdp, DossierPieces: *dossier, Gmail: gmail}
 	if *fichierLBA != "" {
-		if cfg.CleLBA, err = lireCleLBA(*fichierLBA); err != nil {
+		if cfg.CleLBA, err = lireCle(*fichierLBA, "clé de La bonne alternance"); err != nil {
+			return err
+		}
+	}
+	if *fichierVigie != "" {
+		if cfg.JetonVigie, err = lireCle(*fichierVigie, "jeton de vigie"); err != nil {
 			return err
 		}
 	}
@@ -185,15 +191,16 @@ func lireSecretGmail(chemin string) (string, error) {
 	return mdp, nil
 }
 
-// lireCleLBA : la clé d'API de La bonne alternance, sans les espaces ni le retour à la ligne autour.
-func lireCleLBA(chemin string) (string, error) {
+// lireCle : une clé ou un jeton lu dans un secret Docker (la clé de La bonne alternance, le jeton de vigie), sans
+// les espaces ni le retour à la ligne autour. nom sert aux messages d'erreur, qui ne citent jamais le contenu.
+func lireCle(chemin, nom string) (string, error) {
 	contenu, err := os.ReadFile(chemin)
 	if err != nil {
-		return "", fmt.Errorf("clé de La bonne alternance : %w", err)
+		return "", fmt.Errorf("%s : %w", nom, err)
 	}
 	cle := strings.TrimSpace(string(contenu))
 	if len(cle) < 16 || len(cle) > 4096 || strings.ContainsAny(cle, " \t\r\n") {
-		return "", errors.New("clé de La bonne alternance : une seule ligne, sans espace, de 16 à 4096 caractères")
+		return "", errors.New(nom + " : une seule ligne, sans espace, de 16 à 4096 caractères")
 	}
 	return cle, nil
 }

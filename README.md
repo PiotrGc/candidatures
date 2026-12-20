@@ -51,6 +51,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V1.2** : le nombre de candidatures à relancer dans `/metrics`, pour que le homelab m'envoie une notification sur le téléphone (Alertmanager et ntfy) (testée le 18/12/2026)
 - [x] **V1.3** : une recherche 20 fois plus rapide, jusqu'à 450 brouillons par jour préparés en arrière-plan, un vrai menu de Réglages et un onglet « Chercher » (testée le 18/12/2026)
 - [x] **V1.4** : une seconde source, La bonne alternance : les entreprises repérées par l'État comme susceptibles de recruter en alternance (testée le 18/12/2026)
+- [x] **V1.5** : `GET /api/relances`, les relances du jour en JSON pour [vigie](https://github.com/PiotrGc/vigie), le tableau de bord du terminal ; protégée par un jeton (`-jeton-vigie`), sans session
 - [x] **V1.6** : une seule recherche dans les deux sources : La bonne alternance d'abord (à la page 1), puis l'annuaire ; chaque candidature garde sa source (testée le 18/12/2026)
 - [ ] **V1.7** : Go 1.27.5, qui corrige les 6 failles de Go 1.27.4 atteintes par le code (govulncheck v1.11.0 : aucune faille restante)
 
@@ -147,6 +148,14 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 - **Prudente sur le réseau** (SSRF) : HTTPS seulement, port 443, l'adresse IP vérifiée au moment de la connexion (après la résolution DNS et à chaque redirection : jamais une adresse privée, de bouclage ou de Tailscale), 3 redirections, 8 s et 1 Mio au plus par page.
 - **Rapide, comme mon ancien script** (V1.3, mon choix) : 20 sites lus en même temps, un User-Agent de navigateur (Chrome), et `robots.txt` n'est plus lu. Seule l'API de l'État garde sa pause (7 appels par seconde). Une page de 25 entreprises prend moins d'une minute, et une recherche peut aller jusqu'à 20 pages.
 - **Les brouillons** : un modèle de mail (objet et texte, `{entreprise}` remplacé) et un CV en PDF, réglés dans l'app (dans la base et le volume, jamais dans ce dépôt). L'app range chaque mail dans les Brouillons d'une adresse Gmail dédiée, par IMAP (`APPEND`, le dossier trouvé par son attribut `\Drafts`), avec un mot de passe d'application lu dans un secret Docker. **Elle n'envoie jamais de mail** : aucun code SMTP, et un test le vérifie. Au plus 20 brouillons par jour par défaut, réglable jusqu'à 450 (V1.3). Ils sont préparés en arrière-plan, sur une seule connexion IMAP (une seule identification, même pour 450 brouillons), et la page des pistes montre l'avancement.
+
+## L'API de vigie (V1.5)
+[vigie](https://github.com/PiotrGc/vigie) affiche les relances du jour dans le terminal. Il les lit ici :
+
+- `GET /api/relances` rend `[{"entreprise":"…","date":"AAAA-MM-JJ"}]` : les candidatures à relancer aujourd'hui (la même règle que l'accueil), la plus ancienne d'abord. **Rien d'autre ne sort** : ni le poste, ni les notes, ni les contacts.
+- Protégée par un jeton, envoyé dans l'en-tête `Authorization: Bearer …`, et lu dans un secret Docker (`-jeton-vigie`). Comparé en temps constant, par son empreinte SHA-256. Sans le bon jeton : 401. Sans `-jeton-vigie` : la route n'existe pas (404).
+- Le jeton n'ouvre aucune autre page, et la session n'ouvre pas l'API : chacun son accès.
+- Un jeton se tire au hasard : `openssl rand -hex 32` (64 caractères), rangé dans le coffre.
 
 ## La bonne alternance (V1.4)
 - **Les deux sources en une recherche** (V1.6, à ma demande) : à la page 1, La bonne alternance d'abord (elle rend tout le département d'un coup), puis l'annuaire page après page. Une entreprise présente dans les deux n'est examinée qu'une fois (son SIREN), et chaque candidature garde la source qui l'a trouvée.
