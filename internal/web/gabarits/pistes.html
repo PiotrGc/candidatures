@@ -19,6 +19,7 @@
     {{else if .Departement}}
     <p class="resultat" role="status">Dernière recherche ({{.Departement}}, page {{.Page}}{{if .Pages}} sur {{.Pages}}{{end}}{{if .LBA}}, avec {{.LBA}} entreprise(s) de La bonne alternance{{end}}) : {{.Trouvees}} piste(s) trouvée(s), {{.SansAdresse}} sans site ni adresse utilisable, {{.Connues}} déjà connue(s).{{if .Erreur}} {{.Erreur}}{{end}}</p>
     {{end}}{{end}}
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form method="post" action="/pistes" class="formulaire-recherche">
       <fieldset class="champ"><legend>Département</legend>
         <div class="segments">{{range .Departements}}
@@ -43,6 +44,7 @@
     <p class="second">Pour préparer des brouillons, il manque :</p>
     <ul>{{range .Manque}}<li>{{.}}</li>{{end}}</ul>
     {{else}}
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form method="post" action="/pistes/brouillons">
       <button class="bouton plein"{{if or (eq .Restant 0) (eq .SansBrouillon 0) .Recherche.Preparation}} disabled{{end}}>Préparer {{if lt .Restant .SansBrouillon}}{{.Restant}}{{else}}{{.SansBrouillon}}{{end}} brouillon(s)</button>
     </form>

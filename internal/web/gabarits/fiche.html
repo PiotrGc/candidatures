@@ -15,6 +15,7 @@
     <h2 id="t-statut">Changer de statut</h2>
     {{if .Erreur}}<p class="erreur" role="alert">{{.Erreur}}</p>{{end}}
     {{if .Passages}}
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form class="passages" method="post" action="/candidatures/{{.ID}}/statut">
       <label class="champ quand"><span>Le (pour un entretien : son jour)</span><input type="date" name="le" value="{{.Aujourdhui}}" required></label>
       <label class="champ quand"><span>Heure (entretien)</span><input type="time" name="heure"></label>
@@ -26,6 +27,7 @@
     <p class="second">Réponse reçue : cette candidature est terminée.</p>
     {{end}}
     {{if .Annulable}}
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form method="post" action="/candidatures/{{.ID}}/annuler">
       <button class="lien-bouton">Annuler le dernier changement ({{.Annulable}})</button>
     </form>
@@ -56,6 +58,7 @@
       <div><dt>Brouillon</dt><dd>{{if .BrouillonLe}}Rangé dans Gmail le {{.BrouillonLe}}{{else}}Pas encore{{end}}</dd></div>
     </dl>
     {{if .APreparer}}
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form method="post" action="/candidatures/{{$.ID}}/brouillon">
       <button class="bouton second-plan">Préparer le brouillon Gmail</button>
     </form>
@@ -79,6 +82,7 @@
     {{else}}
     <p class="second">Aucune pièce jointe. Garde ici le CV et la lettre envoyés, et le texte de l'offre : elle disparaît souvent du site.</p>
     {{end}}
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form class="joindre" method="post" action="/candidatures/{{.ID}}/pieces#pieces" enctype="multipart/form-data">
       <fieldset class="champ"><legend>Sorte</legend>
         <div class="segments">{{range .Sortes}}

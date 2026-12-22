@@ -66,7 +66,7 @@ func (a *App) rendre(w http.ResponseWriter, statut int, nom string, donnees any)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(statut)
-	w.Write(tampon.Bytes())
+	w.Write(tampon.Bytes()) // nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- page rendue par html/template, déjà échappée
 }
 
 // pageErreur : les données de la page d'erreur.
@@ -85,7 +85,7 @@ func (a *App) erreur(w http.ResponseWriter, statut int, titre, message string) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(statut)
-	w.Write(tampon.Bytes())
+	w.Write(tampon.Bytes()) // nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- page rendue par html/template, déjà échappée
 }
 
 // erreurInterne : une panne côté serveur (base, gabarit). Le détail va dans le journal, jamais dans la

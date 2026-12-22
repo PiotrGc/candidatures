@@ -30,6 +30,7 @@
     <ul class="liste">{{range .ARelancer}}
       <li>
         <div class="quoi"><a href="/candidatures/{{.ID}}">{{.Entreprise}}</a><span>{{.Poste}} · {{.Quoi}}</span></div>
+        {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
         <form method="post" action="/candidatures/{{.ID}}/statut">
           <input type="hidden" name="vers" value="relancee">
           <input type="hidden" name="le" value="{{$.Aujourdhui}}">

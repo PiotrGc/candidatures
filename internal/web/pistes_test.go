@@ -229,6 +229,18 @@ func TestRecherche(t *testing.T) {
 	}
 }
 
+// Une page qui a échoué est reproposée telle quelle : sinon Piotr repartirait de la page 1 (ou sauterait des entreprises).
+// Le faux annuaire ne répond que pour le 92 : le 75 joue la panne de l'API.
+func TestRechercheEnPanneReproposeLaPage(t *testing.T) {
+	e := nouvelEssai(t, avecPistes(&fauxGmail{}, true))
+	e.connecter()
+	r := e.chercherEtAttendre("75", "3")
+	contient(t, "panne à la page 3", r, "a pas répondu : réessaie plus tard", `name="page" type="number" min="1" max="400" value="3"`)
+	// La dernière page (7 sur 7) réussie : on repart de la première.
+	r = e.chercherEtAttendre("92", "7")
+	contient(t, "dernière page", r, "page 7 sur 7", `name="page" type="number" min="1" max="400" value="1"`)
+}
+
 func TestBrouillonsEtPlafond(t *testing.T) {
 	g := &fauxGmail{}
 	e := nouvelEssai(t, avecPistes(g, true))

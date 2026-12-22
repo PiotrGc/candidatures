@@ -48,6 +48,7 @@ type recherche struct {
 	departement                          string
 	lba                                  int // V1.6 : les entreprises de La bonne alternance ajoutées à la recherche
 	page, pages                          int
+	suivante                             int // la page à proposer ensuite : elle n'avance qu'une fois la page finie
 	vues, trouvees, sansAdresse, connues int
 	erreur, annonce                      string // annonce : un message à montrer une fois (brouillons, refus)
 	// V1.3 : la préparation des brouillons, en arrière-plan (jusqu'à 450).
@@ -60,7 +61,7 @@ type etatRecherche struct {
 	EnCours                              bool
 	Departement                          string
 	LBA                                  int
-	Page, Pages                          int
+	Page, Pages, Suivante                int
 	Vues, Trouvees, SansAdresse, Connues int
 	Erreur                               string
 	Preparation                          bool // des brouillons en cours de préparation
@@ -70,7 +71,7 @@ type etatRecherche struct {
 func (r *recherche) copie() etatRecherche {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return etatRecherche{r.enCours, r.departement, r.lba, r.page, r.pages, r.vues, r.trouvees, r.sansAdresse, r.connues, r.erreur,
+	return etatRecherche{r.enCours, r.departement, r.lba, r.page, r.pages, r.suivante, r.vues, r.trouvees, r.sansAdresse, r.connues, r.erreur,
 		r.preparation, r.prepares, r.aPreparer}
 }
 
@@ -115,12 +116,9 @@ func (a *App) pageDesPistes(w http.ResponseWriter, r *http.Request) {
 	if dep == "" {
 		dep = pistes.DepartementsIDF[0]
 	}
-	p := pagePistes{Titre: "Chercher des entreprises", Page: etat.Page + 1, Recherche: etat, SansBrouillon: sans,
+	p := pagePistes{Titre: "Chercher des entreprises", Page: max(1, etat.Suivante), Recherche: etat, SansBrouillon: sans,
 		DuJour: duJour, Plafond: m.Plafond, Restant: max(0, m.Plafond-duJour), Manque: a.manque(m), Annonce: a.recherche.prendreAnnonce(),
 		AvecLBA: a.cleLBA != ""}
-	if etat.Page == 0 || etat.Page >= etat.Pages {
-		p.Page = 1 // pas de recherche encore, ou la dernière page atteinte : on repart de la première
-	}
 	for _, d := range pistes.DepartementsIDF {
 		p.Departements = append(p.Departements, choix{d, d, d == dep})
 	}
@@ -170,6 +168,7 @@ func (a *App) lancerRecherche(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.recherche.enCours, a.recherche.departement, a.recherche.page, a.recherche.lba = true, dep, page, 0
+	a.recherche.pages, a.recherche.suivante = 0, page
 	a.recherche.vues, a.recherche.trouvees, a.recherche.sansAdresse, a.recherche.connues, a.recherche.erreur = 0, 0, 0, 0, ""
 	a.recherche.mu.Unlock()
 	a.attente.Add(1)
@@ -215,7 +214,17 @@ func (a *App) chercher(dep string, premiere, nombre int) {
 			log.Printf("recherche d'entreprises : %v", err)
 		}
 		a.recherche.mu.Unlock()
-		if err != nil || !a.examiner(ctx, es, "Recherche d'entreprises") || page >= pages {
+		if err != nil || !a.examiner(ctx, es, "Recherche d'entreprises") {
+			return // page pas finie : c'est elle qui sera reproposée
+		}
+		suivante := page + 1
+		if page >= pages {
+			suivante = 1 // la dernière page est lue : on repart de la première
+		}
+		a.recherche.mu.Lock()
+		a.recherche.suivante = suivante
+		a.recherche.mu.Unlock()
+		if page >= pages {
 			return
 		}
 	}

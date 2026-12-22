@@ -23,6 +23,7 @@
   {{end}}
 
   <p class="second">Colle ici toute ta note « Suivi candidatures » d'Obsidian. Le type vient de la section (## Stage, ## Alternance), la source du site du lien. Une candidature déjà là (même entreprise, même poste) n'est pas recréée : tu peux importer deux fois sans risque.</p>
+  {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
   <form method="post" action="/importer" class="formulaire-import">
     <label class="champ"><span>La note Obsidian</span>
       <textarea name="texte" rows="12" required spellcheck="false"></textarea></label>

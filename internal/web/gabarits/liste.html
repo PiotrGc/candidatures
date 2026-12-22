@@ -58,6 +58,7 @@
   </div>
   {{end}}
 
+  {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
   <form class="deconnexion" method="post" action="/deconnexion"><button class="lien-bouton">Se déconnecter</button></form>
 </main>
 {{with .Feuille}}{{template "feuille" .}}{{end}}

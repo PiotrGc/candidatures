@@ -141,6 +141,7 @@ func envoyerFichier(w http.ResponseWriter, nom, typ string, contenu []byte) {
 	w.Header().Set("Content-Type", typ)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+nom+`"`) // nom fait par l'app : ASCII sûr
 	w.Header().Set("Cache-Control", "no-store")                             // des données perso : pas de copie en cache
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- téléchargement (attachment), type fixé par l'app
 	w.Write(contenu)
 }
 

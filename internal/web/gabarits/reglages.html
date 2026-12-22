@@ -57,6 +57,7 @@
     <h2 id="t-modele">Modèle de mail</h2>
     {{if .ErreurModele}}<p class="erreur" role="alert">{{.ErreurModele}}</p>{{end}}
     <p class="second">Pour les brouillons Gmail des pistes. <code>{entreprise}</code> est remplacé par le nom de l'entreprise. Ce texte reste dans l'app, jamais dans le code public. L'app n'envoie aucun mail : elle range des brouillons{{if .GmailAdresse}} dans {{.GmailAdresse}}{{end}}, que tu relis et envoies toi-même.</p>
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form method="post" action="/reglages/modele" class="formulaire-modele">
       <label class="champ"><span>Objet</span>
         <input name="objet" value="{{.Modele.Objet}}" maxlength="200" required></label>
@@ -66,6 +67,7 @@
         <input name="plafond" type="number" min="1" max="450" value="{{.Modele.Plafond}}" required></label>
       <button type="submit" class="bouton plein">Enregistrer le modèle</button>
     </form>
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form class="joindre" method="post" action="/reglages/cv" enctype="multipart/form-data">
       <label class="depot">
         <span class="cache">CV en PDF</span>
@@ -98,6 +100,7 @@
     {{if .Message}}<p class="resultat" role="status">{{.Message}}</p>{{end}}
     {{if .ErreurRestauration}}<p class="erreur" role="alert">{{.ErreurRestauration}}</p>{{end}}
     <p class="second">Seulement dans une app vide : une restauration ne mélange jamais deux jeux de données. Tout est vérifié avant d'écrire ; une seule ligne fausse, et rien n'est restauré.</p>
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form class="joindre" method="post" action="/reglages/restaurer" enctype="multipart/form-data">
       <label class="depot">
         <span class="cache">Fichier d'export</span>
