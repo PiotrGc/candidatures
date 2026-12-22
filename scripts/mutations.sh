@@ -255,6 +255,9 @@ M=./internal/web/
 muter "LBA relancée à chaque page" internal/web/pistes.go '	if premiere == 1 && a.cleLBA != "" {' '	if a.cleLBA != "" {' $M
 muter "LBA appelée sans clé" internal/web/pistes.go '	if premiere == 1 && a.cleLBA != "" {' '	if premiere == 1 {' $M
 muter "source notée Annuaire pour LBA" internal/web/pistes.go '!a.examiner(ctx, es, "La bonne alternance")' '!a.examiner(ctx, es, "Recherche d'"'"'entreprises")' $M
+# V1.7.2 : la page reproposée après un arrêt, et le délai de 40 minutes.
+muter "page non finie sautée" internal/web/pistes.go '!a.examiner(ctx, es, "Recherche d'"'"'entreprises") {' '!a.examiner(ctx, es, "Recherche d'"'"'entreprises") && false {' $M
+muter "délai de la recherche changé" internal/web/pistes.go '40*time.Minute)' '41*time.Minute)' $M
 M=./cmd/candidatures/
 muter "clé avec des espaces acceptée" cmd/candidatures/main.go 'len(cle) > 4096 || strings.ContainsAny(cle, " \t\r\n") {' 'len(cle) > 4096 {' $M
 M=./internal/web/ # le témoin teste le paquet de pages.go

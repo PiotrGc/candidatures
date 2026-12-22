@@ -21,6 +21,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/PiotrGc/candidatures/internal/brouillons"
@@ -239,6 +240,49 @@ func TestRechercheEnPanneReproposeLaPage(t *testing.T) {
 	// La dernière page (7 sur 7) réussie : on repart de la première.
 	r = e.chercherEtAttendre("92", "7")
 	contient(t, "dernière page", r, "page 7 sur 7", `name="page" type="number" min="1" max="400" value="1"`)
+}
+
+// chercheurBloque : le faux annuaire, mais à partir de la page 3 les sites ne répondent plus : chaque lecture
+// attend la fin du délai de la recherche.
+type chercheurBloque struct {
+	fauxChercheur
+	page atomic.Int64
+}
+
+func (b *chercheurBloque) Entreprises(ctx context.Context, dep string, page int) ([]pistes.Entreprise, int, error) {
+	b.page.Store(int64(page))
+	return b.fauxChercheur.Entreprises(ctx, dep, page)
+}
+
+func (b *chercheurBloque) Lire(ctx context.Context, adresse string) (string, *url.URL, error) {
+	if b.page.Load() < 3 {
+		return b.fauxChercheur.Lire(ctx, adresse)
+	}
+	<-ctx.Done()
+	return "", nil, ctx.Err()
+}
+
+// Au bout de 40 minutes, la recherche s'arrête, le dit, et repropose la page en cours, pas la suivante.
+// synctest donne à la recherche une horloge simulée, qui saute à la prochaine échéance quand tout le monde
+// attend : les 40 minutes passent en un instant. On appelle chercher sans passer par le serveur de test, car
+// une attente sur le réseau empêcherait cette horloge d'avancer.
+func TestRechercheArreteeA40Minutes(t *testing.T) {
+	e := nouvelEssai(t)
+	synctest.Test(t, func(t *testing.T) {
+		a := &App{base: e.base, chercheur: &chercheurBloque{}}
+		debut := time.Now()
+		a.chercher("92", 2, 3) // la page 2 est finie, la page 3 reste bloquée, la page 4 n'est jamais lue
+		if d := time.Since(debut); d != 40*time.Minute {
+			t.Errorf("recherche arrêtée au bout de %v, attendu 40 minutes", d)
+		}
+		etat := a.recherche.copie()
+		if etat.Page != 3 || etat.Suivante != 3 {
+			t.Errorf("page %d, page reproposée %d, attendu 3 et 3", etat.Page, etat.Suivante)
+		}
+		if etat.EnCours || !strings.Contains(etat.Erreur, "au bout de 40 minutes") {
+			t.Errorf("en cours : %v, erreur : %q", etat.EnCours, etat.Erreur)
+		}
+	})
 }
 
 func TestBrouillonsEtPlafond(t *testing.T) {
