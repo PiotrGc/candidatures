@@ -32,7 +32,7 @@ var fichiersStatiques embed.FS
 // nomsPages : une page = base.html (le squelette) + feuille.html (la fenêtre d'ajout et de modification)
 // + onglets.html (la navigation, V0.3)
 // + son propre fichier, qui définit le bloc « contenu ».
-var nomsPages = []string{"connexion", "liste", "fiche", "confirmer", "erreur", "aujourdhui", "bilan", "importer", "reglages", "pistes"}
+var nomsPages = []string{"connexion", "liste", "fiche", "confirmer", "erreur", "aujourdhui", "bilan", "importer", "reglages", "pistes", "hors-ligne"}
 
 // chargerPages lit et vérifie tous les gabarits au démarrage. html/template échappe chaque valeur selon
 // l'endroit où elle tombe : dans du texte, « < » devient « &lt; » ; dans un href, une adresse
@@ -117,11 +117,13 @@ type fichierStatique struct {
 // celui-ci lit /etc/mime.types, que l'image « scratch » n'a pas, et ne connaît alors ni .woff2 ni .txt
 // (l'app refusait de démarrer dans l'image, V0.5). Ici, le même type partout, quelle que soit la machine.
 var typesStatiques = map[string]string{
-	".css":   "text/css; charset=utf-8",
-	".js":    "text/javascript; charset=utf-8",
-	".svg":   "image/svg+xml",
-	".woff2": "font/woff2",
-	".txt":   "text/plain; charset=utf-8",
+	".css":         "text/css; charset=utf-8",
+	".js":          "text/javascript; charset=utf-8",
+	".svg":         "image/svg+xml",
+	".png":         "image/png",
+	".webmanifest": "application/manifest+json",
+	".woff2":       "font/woff2",
+	".txt":         "text/plain; charset=utf-8",
 }
 
 // chargerStatiques lit les fichiers statiques et calcule leur ETag une fois pour toutes.

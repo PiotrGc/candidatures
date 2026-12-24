@@ -25,7 +25,7 @@ flowchart LR
 ## Ce que j'ai appris
 - Écrire des règles métier (statuts, passages permis, relance à J+10, des jours lus à l'heure de Paris) et les faire défendre aussi par la base, avec des tables `STRICT` et des contraintes `CHECK`.
 - Sécuriser une app web sans framework : une CSP stricte, la protection CSRF, un cookie `__Host-`, et des pièces jointes vérifiées sur leurs premiers octets, d'après la fiche OWASP.
-- Tester ce que voit l'utilisateur. Playwright fait 12 tests sur 12, PC et téléphone, en sombre et en clair, dans la CI.
+- Tester ce que voit l'utilisateur. Playwright fait 20 tests, PC et téléphone, en sombre et en clair, dans la CI.
 - Livrer une image `scratch` de 20 Mo, et sauvegarder la base sans arrêter l'app (`VACUUM INTO`).
 
 Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/homelab), pour suivre mes candidatures de stage, d'alternance puis d'emploi :
@@ -54,7 +54,8 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V1.5** : `GET /api/relances`, les relances du jour en JSON pour [vigie](https://github.com/PiotrGc/vigie), le tableau de bord du terminal ; protégée par un jeton (`-jeton-vigie`), sans session
 - [x] **V1.6** : une seule recherche dans les deux sources : La bonne alternance d'abord (à la page 1), puis l'annuaire ; chaque candidature garde sa source (testée le 18/12/2026)
 - [x] **V1.7** : Go 1.27.5, qui corrige les 6 failles de Go 1.27.4 atteintes par le code (govulncheck v1.11.0 : aucune faille restante) ; publiée en v1.7.1 (la v1.7.0 part d’avant la V1.5 : ne pas la déployer) (déployée dans le homelab V1.12 le 20/12/2026)
-- [ ] **V1.7.2** : après une panne de l'annuaire ou un arrêt au bout de 40 minutes, la page Pistes repropose la page qui n'a pas été finie (avant : la page 1 ou la suivante) ; les 17 derniers faux positifs de Semgrep annotés, avec la raison
+- [x] **V1.7.2** : après une panne de l'annuaire ou un arrêt au bout de 40 minutes, la page Pistes repropose la page qui n'a pas été finie (avant : la page 1 ou la suivante) ; les 17 derniers faux positifs de Semgrep annotés, avec la raison (déployée dans le homelab V1.16 le 24/12/2026)
+- [x] **V1.8** : la version application : le site s'installe sur l'iPhone et sur le PC, avec son icône et sans la barre du navigateur ; une page claire quand le homelab ne répond pas, sans garder une seule candidature sur l'appareil
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
@@ -168,7 +169,17 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 - **Un menu** (`/reglages`), avec une page par section : Apparence, Mail de candidature (modèle, CV, brouillons par jour), Tes données (export, restauration, import de la note Obsidian).
 - **Un 4e onglet, « Chercher »**, mène à la recherche d'entreprises et aux brouillons.
 
+## La version application (V1.8)
+Le même site, installable (une « PWA », Progressive Web App) : pas de second code, pas de boutique d'applications.
+- **iPhone** : dans Safari, Partager, puis « Sur l'écran d'accueil ». L'app installée a sa propre session : s'y connecter une fois.
+- **PC** : dans Chrome ou Edge, l'icône d'installation à droite de la barre d'adresse. Le mode d'emploi est aussi dans Réglages, « L'application ».
+
+**Comment ça marche.** `statique/app.webmanifest` donne le nom, l'icône et l'adresse de départ. `statique/sw.js`, le service worker, ne sert qu'à montrer la page `/hors-ligne` quand le homelab ne répond pas (PC éteint, Tailscale coupé, ou erreur 502 à 504 de Caddy).
+
+**Rien de privé sur l'appareil.** Le service worker ne garde que quatre adresses publiques : la page hors ligne, le CSS, le script et l'icône. Les tests le vérifient deux fois : ces adresses doivent s'ouvrir sans session (`application_test.go`), et le cache d'un vrai navigateur ne doit contenir qu'elles (`e2e/application.spec.js`). Les formulaires ne passent pas par lui : envoyés hors ligne, ils donnent l'erreur habituelle du navigateur.
+
 ## Limites connues
+- **L'app installée n'a été testée que dans Chromium.** Les tests automatiques ne peuvent pas ouvrir de session dans WebKit, le moteur de Safari (voir `e2e/playwright.config.js`).
 - **450 brouillons par jour depuis ma boîte personnelle** : l'app ne fait que les ranger, mais en envoyer des centaines par jour peut faire prendre ma boîte pour un spammeur par Google. C'est moi qui règle le plafond, et moi qui envoie.
 - **Les sites ne savent pas qu'un robot les lit** (User-Agent de Chrome, `robots.txt` ignoré), mon choix du 17/12/2026.
 - **Un seul utilisateur.** Le blocage après 5 mauvais mots de passe vaut pour tout le monde (voir plus haut).

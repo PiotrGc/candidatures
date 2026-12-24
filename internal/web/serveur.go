@@ -133,6 +133,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /connexion", a.pageConnexion)
 	mux.HandleFunc("POST /connexion", a.seConnecter)
 	mux.HandleFunc("GET /statique/{fichier}", a.servirStatique)
+	// V1.8 : l'app installée (application.go). Publiques aussi, et sans aucune donnée.
+	mux.HandleFunc("GET /sw.js", a.servirServiceWorker)
+	mux.HandleFunc("GET /hors-ligne", a.pageHorsLigne)
 	// V1.5 : l'API de vigie, protégée par son propre jeton (api.go), pas par la session.
 	mux.HandleFunc("GET /api/relances", a.apiRelances)
 
@@ -189,8 +192,9 @@ func (a *App) routes() http.Handler {
 //   - form-action 'self' : les formulaires ne peuvent envoyer que vers l'app ;
 //   - frame-ancestors 'none' : aucun site ne peut afficher l'app dans un cadre (clickjacking, S18) ;
 //   - base-uri 'none' : une balise <base> injectée ne peut pas détourner les liens relatifs.
+//   - manifest-src 'self' : la fiche de l'app installable (V1.8, application.go) ;
 //   - font-src 'self' : la police Cinzel du moment signature (V0.3), servie par l'app, jamais par un CDN.
-const politiqueContenu = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
+const politiqueContenu = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; " +
 	"form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 // entetesDeSecurite pose les en-têtes de sécurité sur CHAQUE réponse, même une erreur ou un fichier CSS.

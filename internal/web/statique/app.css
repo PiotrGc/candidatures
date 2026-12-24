@@ -466,6 +466,7 @@ dialog.feuille::backdrop { background: var(--voile); }
   .onglets a { flex: 1; min-height: 54px; border-radius: 26px; }
   .types a { flex: 1 1 auto; padding: 0 6px; min-height: 40px; }
   .contenu { padding: 16px 20px 120px; }
+  .confirmer { padding-top: max(14vh, 48px); } /* répétée : la ligne du dessus l'effaçait sur téléphone (V1.8) */
   .barre-fiche + .contenu { padding-top: 4px; padding-bottom: 48px; } /* pas de barre en bas sur la fiche */
   .resume { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } /* 2 ou 4 tuiles : 2 par ligne */
   .resume p { min-width: 0; }

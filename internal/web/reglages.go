@@ -85,7 +85,7 @@ func (a *App) donneesReglages() pageReglages {
 }
 
 // sections : les pages des Réglages (V1.3) et leur titre.
-var sections = map[string]string{"apparence": "Apparence", "mail": "Mail de candidature", "donnees": "Tes données"}
+var sections = map[string]string{"apparence": "Apparence", "mail": "Mail de candidature", "donnees": "Tes données", "application": "L'application"}
 
 // reglagesDe : les données de la page d'une section ("" : le menu).
 func (a *App) reglagesDe(section string) pageReglages {

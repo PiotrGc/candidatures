@@ -1,0 +1,10 @@
+{{/*
+  La page que montre l'app installée quand le homelab ne répond pas (V1.8). Gardée sur l'appareil par sw.js : elle
+  est publique et ne contient AUCUNE donnée. « Réessayer » a une adresse vide : il recharge la page demandée.
+*/}}{{define "contenu"}}
+<main class="contenu etroit confirmer">
+  <h1 class="titre">Homelab injoignable</h1>
+  <p>Ton PC est éteint, ou ce téléphone n'est pas connecté à Tailscale. Tes candidatures sont restées sur le PC, rien n'est perdu.</p>
+  <p><a class="bouton plein" href="">Réessayer</a></p>
+</main>
+{{end}}

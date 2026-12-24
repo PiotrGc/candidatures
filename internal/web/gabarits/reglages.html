@@ -1,6 +1,6 @@
 {{/*
-  Les réglages (V0.4). Depuis la V1.3 (demande de Piotr : « un vrai menu »), /reglages est un menu de trois
-  entrées, et chaque section a sa page : /reglages/apparence, /reglages/mail, /reglages/donnees.
+  Les réglages (V0.4). Depuis la V1.3 (demande de Piotr : « un vrai menu »), /reglages est un menu, et chaque
+  section a sa page : /reglages/apparence, /reglages/mail, /reglages/donnees, /reglages/application (V1.8).
   Reçoit une pageReglages (reglages.go) ; .Section vide : le menu. Chaque aperçu de thème porte son propre
   data-theme : il prend les couleurs de ce thème (app.css), quel que soit celui de la page.
 */}}{{define "contenu"}}
@@ -16,6 +16,7 @@
       <li><a href="/reglages/apparence"><span><strong>Apparence</strong><small>Mode, thème, accent, transparence</small></span></a></li>
       <li><a href="/reglages/mail"><span><strong>Mail de candidature</strong><small>Objet, texte, CV, brouillons par jour{{if .Modele.CVNom}} · CV : {{.Modele.CVNom}}{{end}}</small></span></a></li>
       <li><a href="/reglages/donnees"><span><strong>Tes données</strong><small>Exporter, restaurer, importer la note Obsidian</small></span></a></li>
+      <li><a href="/reglages/application"><span><strong>L'application</strong><small>L'installer sur l'iPhone et sur le PC</small></span></a></li>
     </ul>
   </nav>
   {{else}}
@@ -76,6 +77,21 @@
       </label>
       <button type="submit" class="bouton second-plan">Envoyer le CV</button>
     </form>
+  </section>
+  {{end}}
+
+  {{if eq .Section "application"}}
+  <section class="bloc" aria-labelledby="t-iphone">
+    <h2 id="t-iphone">Sur l'iPhone</h2>
+    <p>Dans Safari, touche Partager, puis « Sur l'écran d'accueil ». Ouvre l'app depuis sa nouvelle icône et connecte-toi une fois : elle a sa propre session.</p>
+  </section>
+  <section class="bloc" aria-labelledby="t-pc">
+    <h2 id="t-pc">Sur le PC</h2>
+    <p>Dans Chrome ou Edge, clique sur l'icône d'installation, à droite de la barre d'adresse. Firefox ne sait pas installer un site sous Linux.</p>
+  </section>
+  <section class="bloc" aria-labelledby="t-hors-ligne">
+    <h2 id="t-hors-ligne">Sans connexion</h2>
+    <p>L'app a besoin de ton PC allumé et de Tailscale. Aucune candidature n'est gardée sur l'appareil.</p>
   </section>
   {{end}}
 

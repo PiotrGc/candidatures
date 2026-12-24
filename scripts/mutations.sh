@@ -275,6 +275,13 @@ muter "réponse gardée en cache" $F '	w.Header().Set("Cache-Control", "no-store
 muter "date du jour au lieu de la relance" $F 'Date: le.String()' 'Date: jour.String() + le.String()[:0]' $M
 muter "plus récente d'abord" $F 'return aRelancer[i].DernierContact.Avant(aRelancer[k].DernierContact)' 'return aRelancer[k].DernierContact.Avant(aRelancer[i].DernierContact)' $M
 
+# V1.8 : la version application.
+F=internal/web/application.go
+muter "service worker sans droit de demander les pages" $F '	w.Header().Set("Content-Security-Policy", politiqueServiceWorker)' '	_ = politiqueServiceWorker' ./internal/web/
+muter "service worker gardé en cache" $F '	w.Header().Set("Cache-Control", "no-cache")' '	w.Header().Set("Cache-Control", "max-age=86400")' ./internal/web/
+muter "version sans l'apparence" $F '	fmt.Fprintf(h, "%+v", a.apparence())' '	fmt.Fprintf(h, "%+v", "")' ./internal/web/
+muter "page privée gardée sur l'appareil" internal/web/statique/sw.js "'/statique/icone.svg']" "'/candidatures']" ./internal/web/
+
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"
 avant=$problemes

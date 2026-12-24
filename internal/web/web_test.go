@@ -364,7 +364,8 @@ func TestStatiques(t *testing.T) {
 	}
 	// Chaque fichier statique a son type, sans dépendre de /etc/mime.types (absent de l'image « scratch »).
 	for fichier, typ := range map[string]string{"app.js": "text/javascript; charset=utf-8", "icone.svg": "image/svg+xml",
-		"cinzel-600.woff2": "font/woff2", "cinzel-licence.txt": "text/plain; charset=utf-8"} {
+		"cinzel-600.woff2": "font/woff2", "cinzel-licence.txt": "text/plain; charset=utf-8",
+		"icone-192.png": "image/png", "app.webmanifest": "application/manifest+json"} {
 		if r := e.get("/statique/" + fichier); r.statut != http.StatusOK || r.entete.Get("Content-Type") != typ {
 			t.Errorf("%s : %d, %q", fichier, r.statut, r.entete.Get("Content-Type"))
 		}

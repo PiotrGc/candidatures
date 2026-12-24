@@ -1,10 +1,11 @@
 // Le seul JavaScript de l'app. Servi sous /statique/app.js (la CSP interdit tout script écrit dans la page).
-// Tout marche sans lui : il ajoute quatre conforts.
+// Tout marche sans lui : il ajoute cinq conforts.
 //   1. La fenêtre d'ajout ou de modification devient modale : le reste de la page est inerte, le focus
 //      reste dedans, Échap la ferme.
 //   2. Un formulaire ne part qu'une fois, même après un double clic (pas de candidature en double).
 //   3. Un fichier trop gros est refusé avant l'envoi (le serveur le refuserait aussi, mais après 10 Mo).
 //   4. Le bouton « Copier » du bilan.
+//   5. L'app installée (V1.8) : la page hors ligne, et la barre du téléphone à la couleur du thème.
 'use strict';
 
 // 1. Le serveur rend la fenêtre avec l'attribut « open » (visible même sans JavaScript, mais pas modale).
@@ -69,3 +70,15 @@ for (const bouton of document.querySelectorAll('button[data-copier]')) {
     setTimeout(() => { bouton.textContent = 'Copier'; }, 2500);
   });
 }
+
+// 5. Le service worker (sw.js) montre une page claire quand le homelab ne répond pas. Une panne ici n'empêche rien.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+// La barre du haut du téléphone (l'heure, la batterie) prend la couleur de fond de la page. Lue dans le CSS : les
+// couleurs des thèmes ne sont écrites qu'à un endroit. En mode automatique, elle suit l'appareil.
+const barreSysteme = document.createElement('meta');
+barreSysteme.name = 'theme-color';
+const colorer = () => { barreSysteme.content = getComputedStyle(document.body).backgroundColor; };
+colorer();
+document.head.append(barreSysteme);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', colorer);
