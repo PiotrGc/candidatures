@@ -180,7 +180,7 @@ muter "seaux non cumulés" $F '		cumul += m.seaux[i]' '		cumul = m.seaux[i]' $M
 muter "tout le site sur le port des métriques" $F '	mux.HandleFunc("GET /metrics", func' '	mux.HandleFunc("/", func' $M
 muter "base en panne : page vide en 200" $F '			http.Error(w, "base illisible", http.StatusInternalServerError)' '			_ = err' $M
 M=./internal/web/
-muter "police servie sans son type" internal/web/rendu.go '	".woff2": "font/woff2",' '' $M
+muter "police servie sans son type" internal/web/rendu.go '	".woff2":       "font/woff2",' '' $M
 M=./cmd/candidatures/
 muter "site non mesuré" cmd/candidatures/main.go '		site = m.Mesurer(site)' '		_ = m.Mesurer(site)' $M
 

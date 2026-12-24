@@ -55,7 +55,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V1.6** : une seule recherche dans les deux sources : La bonne alternance d'abord (à la page 1), puis l'annuaire ; chaque candidature garde sa source (testée le 18/12/2026)
 - [x] **V1.7** : Go 1.27.5, qui corrige les 6 failles de Go 1.27.4 atteintes par le code (govulncheck v1.11.0 : aucune faille restante) ; publiée en v1.7.1 (la v1.7.0 part d’avant la V1.5 : ne pas la déployer) (déployée dans le homelab V1.12 le 20/12/2026)
 - [x] **V1.7.2** : après une panne de l'annuaire ou un arrêt au bout de 40 minutes, la page Pistes repropose la page qui n'a pas été finie (avant : la page 1 ou la suivante) ; les 17 derniers faux positifs de Semgrep annotés, avec la raison (déployée dans le homelab V1.16 le 24/12/2026)
-- [x] **V1.8** : la version application : le site s'installe sur l'iPhone et sur le PC, avec son icône et sans la barre du navigateur ; une page claire quand le homelab ne répond pas, sans garder une seule candidature sur l'appareil
+- [x] **V1.8** : la version application : le site s'installe sur l'iPhone et sur le PC, avec son icône et sans la barre du navigateur ; une page claire quand le homelab ne répond pas, sans garder une seule candidature sur l'appareil (déployée dans le homelab V1.18 le 24/12/2026)
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
