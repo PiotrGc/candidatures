@@ -139,8 +139,17 @@ func (a *App) accueil(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, cand := range cs {
 		if cand.ReponseALire() {
+			k, _, err := a.base.CourrierDe(cand.ID)
+			if err != nil {
+				a.erreurInterne(w, err)
+				return
+			}
+			quoi := "mail reçu "
+			if k.Echec {
+				quoi = "adresse invalide, signalée "
+			}
 			p.ALire = append(p.ALire, ligneAccueil{ID: cand.ID, Entreprise: cand.Entreprise, Poste: cand.Poste,
-				Quoi: "mail reçu " + ilYA(joursDepuis(cand.ReponseLe, jour))})
+				Quoi: quoi + ilYA(joursDepuis(cand.ReponseLe, jour))})
 		}
 	}
 	for _, rdv := range c.EntretiensAVenir(cs, hist, jour) {

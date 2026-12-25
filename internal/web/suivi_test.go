@@ -262,7 +262,7 @@ func TestMailRecuSurLaFiche(t *testing.T) {
 	contient(t, "sans réponse, 34 jours après", e.get(chemin(id)), "À relancer depuis le")
 	f.r.Recus = map[string][]brouillons.Recu{rh: {{Le: le(t, "2026-11-06 09:00"), De: "lea@lumen.fr", Objet: "<b>Entretien</b>"}}}
 	passer(t, a)
-	contient(t, "accueil", e.get("/"), "Réponses à lire", "Lumen Studio")
+	contient(t, "accueil", e.get("/"), "Réponses à lire", "Lumen Studio", "mail reçu il y a")
 	r := e.get(chemin(id))
 	contient(t, "fiche", r, "Mail reçu", "lea@lumen.fr", "&lt;b&gt;Entretien&lt;/b&gt;", "Ça ne change rien")
 	if strings.Contains(r.corps, "À relancer depuis le") {
@@ -280,6 +280,7 @@ func TestMailRecuSurLaFiche(t *testing.T) {
 	f.r.Recus[rh] = append(f.r.Recus[rh], brouillons.Recu{Le: le(t, "2026-11-10 09:00"), Echec: true})
 	passer(t, a)
 	contient(t, "adresse invalide", e.get(chemin(id)), "Adresse invalide")
+	contient(t, "adresse invalide sur l'accueil", e.get("/"), "adresse invalide, signalée il y a")
 }
 
 // attendreFin attend que la page des pistes ne montre plus de vérification en cours (5 s au plus).

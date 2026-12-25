@@ -216,8 +216,8 @@ muter "entreprise hors Île-de-France gardée" internal/pistes/api.go ' || !dans
 M=./internal/brouillons/
 F=internal/brouillons/brouillons.go
 muter "en-tête injecté par l'objet" $F 'if strings.ContainsAny(objet, "\r\n") || strings.ContainsAny(de+a, "\r\n") {' 'if false {' $M
-muter "dossier choisi sans \\Drafts" $F 'strings.ToLower(attributs), `\drafts`)' 'strings.ToLower(attributs), `\hasnochildren`)' $M
-muter "erreur de LOGIN recopiée" $F '		return errors.New("connexion IMAP refusée : vérifie l'"'"'adresse et le mot de passe d'"'"'application")' '		return fmt.Errorf("connexion IMAP refusée : vérifie l'"'"'adresse et le mot de passe d'"'"'application : %w", err)' $M
+muter "dossier choisi sans \\Drafts" $F 'dossierMarque(dossiers, `\drafts`)' 'dossierMarque(dossiers, `\hasnochildren`)' $M
+muter "erreur de LOGIN recopiée" $F 'return nil, errors.New("connexion IMAP refusée : vérifie l'"'"'adresse et le mot de passe d'"'"'application")' 'return nil, fmt.Errorf("connexion IMAP refusée : vérifie l'"'"'adresse et le mot de passe d'"'"'application : %w", err)' $M
 M=./internal/base/
 muter "brouillon proposé deux fois" internal/base/pistes.go 'WHERE p.brouillon_le IS NULL AND c.statut = '"'"'a_envoyer'"'"' ORDER' 'WHERE c.statut = '"'"'a_envoyer'"'"' ORDER' $M
 muter "doublon de piste mal signalé" internal/base/candidatures.go '				return 0, ErrDoublon' '				return 0, err' $M
@@ -243,7 +243,7 @@ muter "préparation lancée deux fois" $F '	if a.recherche.preparation {' '	if f
 M=./internal/base/
 muter "plafond au-delà de 450 accepté" internal/base/migrations/0007_plafond_450.sql 'BETWEEN 1 AND 450' 'BETWEEN 1 AND 4500' $M
 M=./internal/brouillons/
-muter "nouvelle identification à chaque brouillon" internal/brouillons/brouillons.go '	if b.dossier = dossierBrouillons(lignes); b.dossier == "" {' '	if b.dossier = dossierBrouillons(lignes); b.dossier == "x" {' $M
+muter "nouvelle identification à chaque brouillon" internal/brouillons/brouillons.go '`\drafts`); b.dossier == "" {' '`\drafts`); b.dossier == "x" {' $M
 M=./internal/pistes/
 muter "User-Agent d'un robot" internal/pistes/web.go '	req.Header.Set("User-Agent", Agent)' '	req.Header.Set("User-Agent", "robot")' $M
 M=./internal/web/ # le témoin teste le paquet de pages.go
@@ -296,6 +296,7 @@ muter "mails marqués comme lus" $F '(INTERNALDATE BODY.PEEK[' '(INTERNALDATE BO
 muter "accusé automatique pris pour une réponse" $F 'auto != "" && auto != "no" {' 'auto == "x" {' $M
 muter "tout @gmail.com cherché" $F '	if fournisseurs[domaine] {' '	if false {' $M
 muter "retard pris pour un échec" $F '"(Delay)") {' '"(jamais)") {' $M
+muter "faux avis de non-distribution cru" $F 'len(de) != 1 || !strings.EqualFold(de[0], avisGmail) {' 'len(de) != 1 {' $M
 muter "adresse voisine prise pour la bonne" $F 'return strings.EqualFold(d, a) })' 'return strings.Contains(d, a) })' $M
 muter "refus de Gmail recopié dans le journal" $F 'if errors.As(err, &refus) {' 'if errors.As(err, &refus) && false {' $M
 muter "réponse d'Outlook perdue" $F '(&mail.AddressParser{WordDecoder: &decodeur})' '(&mail.AddressParser{})' $M

@@ -84,6 +84,9 @@ func TestRelever(t *testing.T) {
 			{"17-Dec-2026 10:00:00 +0100", "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\nSubject: Delivery Status Notification (Failure)\nAuto-Submitted: auto-replied\nX-Failed-Recipients: rh@lumen.fr"},
 			{"16-Dec-2026 09:00:00 +0100", "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\nSubject: Delivery Status Notification (Delay)\nX-Failed-Recipients: rh@lumen.fr"},
 			{"17-Dec-2026 11:00:00 +0100", "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\nSubject: Delivery Status Notification (Failure)\nX-Failed-Recipients: ami@exemple.fr"},
+			// De faux avis : la recherche de Gmail, large, peut les rendre ; l'app les ignore.
+			{"18-Dec-2026 11:00:00 +0100", "From: mailer-daemon@googlemail.com.pirate.fr\nSubject: Failure\nX-Failed-Recipients: rh@lumen.fr"},
+			{"18-Dec-2026 12:00:00 +0100", "From: \"mailer-daemon@googlemail.com\" <x@pirate.fr>\nSubject: Failure\nX-Failed-Recipients: rh@lumen.fr"},
 		},
 	}
 	suivies := []string{"recrutement@atelier-nord.fr", "rh@lumen.fr", "studio.fictif@gmail.com"}
@@ -114,7 +117,7 @@ func TestRelever(t *testing.T) {
 	if len(r.Recus) != 3 {
 		t.Errorf("reçus : %+v", r.Recus)
 	}
-	verifierLectureSeule(t, f, "recrutement@atelier-nord.fr", "@atelier-nord.fr", "rh@lumen.fr", "@lumen.fr", "studio.fictif@gmail.com", "mailer-daemon@")
+	verifierLectureSeule(t, f, "recrutement@atelier-nord.fr", "@atelier-nord.fr", "rh@lumen.fr", "@lumen.fr", "studio.fictif@gmail.com", avisGmail)
 }
 
 // verifierLectureSeule : rien que des commandes de lecture, et aucune recherche hors des termes permis.

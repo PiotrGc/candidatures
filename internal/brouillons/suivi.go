@@ -44,6 +44,9 @@ const (
 	parRecherche    = 20      // adresses par commande SEARCH : une ligne IMAP doit rester courte
 	parLecture      = 100     // mails par commande FETCH
 	tailleMaxEntete = 1 << 20 // au-delà, ce n'est pas un en-tête
+	// avisGmail : le seul expéditeur cru pour une adresse invalide. N'importe qui peut écrire « mailer-daemon@ailleurs » ;
+	// une imitation de celui-ci, Gmail la met dans le spam, que l'app ne lit pas.
+	avisGmail = "mailer-daemon@googlemail.com"
 )
 
 // fournisseurs : les domaines que des milliers de gens partagent. Une entreprise en « @gmail.com » ne se reconnaît qu'à
@@ -148,7 +151,10 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 	}
 
 	// 3. Les adresses invalides : Gmail les nomme dans un en-tête de son avis de non-distribution.
-	err = b.s.chercher([]string{`FROM "mailer-daemon@"`}, depuis, "X-FAILED-RECIPIENTS SUBJECT", func(le time.Time, h mail.Header) {
+	err = b.s.chercher([]string{"FROM " + chaine(avisGmail)}, depuis, "FROM X-FAILED-RECIPIENTS SUBJECT", func(le time.Time, h mail.Header) {
+		if de := adressesDe(h, "From"); len(de) != 1 || !strings.EqualFold(de[0], avisGmail) {
+			return
+		}
 		if strings.Contains(h.Get("Subject"), "(Delay)") {
 			return // seulement un retard : Gmail réessaie encore. L'échec, s'il vient, aura son propre avis.
 		}

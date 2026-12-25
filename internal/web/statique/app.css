@@ -330,6 +330,7 @@ h1, h2, h3 { text-wrap: balance; }
 .details div:first-child, .historique li:first-child { border-top: 0; }
 .details dt, .historique time { color: var(--texte-2); flex: none; }
 .details dd { margin: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+#mail p { overflow-wrap: anywhere; } /* l'objet et l'adresse viennent d'un inconnu */
 .notes { margin: 0; padding: 14px 16px; background: var(--carte); border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .actions-fiche { display: flex; align-items: center; gap: 20px; margin-top: 32px; }
 
