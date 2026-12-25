@@ -40,6 +40,10 @@ type Config struct {
 	// JetonVigie : le jeton de vigie, le tableau de bord du terminal (V1.5, api.go) ; vide : pas de route
 	// /api/relances (404).
 	JetonVigie string
+	// SuiviMails : le suivi automatique des mails (V1.9), jusqu'à l'annulation de ce contexte. nil : pas de suivi.
+	SuiviMails context.Context
+	// Relever : la lecture de Gmail. nil en vrai (brouillons.Relever) ; un faux dans les tests.
+	Relever func(ctx context.Context, compte brouillons.Compte, adresses []string, depuis time.Time) (brouillons.Releve, error)
 }
 
 // App : l'état du site. Une seule par programme.
@@ -58,6 +62,7 @@ type App struct {
 	cleLBA       string
 	recherche    recherche
 	brouillonsMu sync.Mutex
+	suivi        suivi          // V1.9 (suivi.go)
 	attente      sync.WaitGroup // les recherches en arrière-plan (les tests attendent leur fin)
 	// V1.5 : le SHA-256 du jeton de vigie (api.go) ; que des zéros : pas de jeton, la route n'existe pas.
 	empreinteVigie [32]byte
@@ -120,6 +125,14 @@ func Nouveau(cfg Config) (http.Handler, error) {
 	if a.maintenant == nil {
 		a.maintenant = time.Now
 	}
+	if cfg.SuiviMails != nil && cfg.Gmail.Adresse != "" {
+		a.suivi.relever = cfg.Relever
+		if a.suivi.relever == nil {
+			a.suivi.relever = brouillons.Relever
+		}
+		a.suivi.demande = make(chan struct{}, 1)
+		go a.suivreMails(cfg.SuiviMails)
+	}
 	return a.routes(), nil
 }
 
@@ -167,6 +180,8 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /candidatures/{id}/modifier", a.prive(a.modifier))
 	mux.Handle("POST /candidatures/{id}/statut", a.prive(a.changerStatut))
 	mux.Handle("POST /candidatures/{id}/annuler", a.prive(a.annuler))
+	mux.Handle("POST /candidatures/{id}/mail-vu", a.prive(a.mailVu))
+	mux.Handle("POST /mails", a.prive(a.verifierMails))
 	mux.Handle("GET /candidatures/{id}/supprimer", a.prive(a.pageSupprimer))
 	mux.Handle("POST /candidatures/{id}/supprimer", a.prive(a.supprimer))
 	mux.Handle("POST /candidatures/{id}/pieces", a.prive(a.joindre))

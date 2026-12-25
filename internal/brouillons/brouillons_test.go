@@ -74,8 +74,8 @@ func TestDossierBrouillons(t *testing.T) {
 		`* LIST (\Drafts) "." "Dossier \"spécial\""`:                                                   `Dossier "spécial"`,
 		`* LIST (\HasNoChildren) "/" "Drafts"`:                                                         "", // le nom ne suffit pas
 	} {
-		if got := dossierBrouillons(strings.Split(lignes, "|")); got != attendu {
-			t.Errorf("dossierBrouillons(%q) = %q, attendu %q", lignes, got, attendu)
+		if got := dossierMarque(strings.Split(lignes, "|"), `\drafts`); got != attendu {
+			t.Errorf("dossierMarque(%q) = %q, attendu %q", lignes, got, attendu)
 		}
 	}
 }

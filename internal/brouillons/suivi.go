@@ -1,0 +1,289 @@
+// Le suivi des mails (V1.9) : retrouver dans Gmail les candidatures envoyées, les réponses et les adresses invalides, pour
+// que Piotr n'ait plus à le noter à la main. Choix de Piotr du 25/12/2026, qui remplace « aucun programme ne lit ma
+// boîte mail ». Ce que ce code a le droit de faire tient en trois règles :
+//   - lecture seule : les dossiers sont ouverts par EXAMINE (jamais SELECT), les en-têtes lus par BODY.PEEK, qui ne
+//     marque pas un mail comme lu ;
+//   - seulement les entreprises suivies : c'est Gmail qui cherche, par adresse ou par domaine. L'app ne reçoit rien des
+//     autres mails. Une exception : des avis de non-distribution, elle lit l'adresse en échec et la date ;
+//   - jamais le texte d'un mail : seulement expéditeur, destinataires, objet, date, et « réponse automatique ».
+//
+// Utilisé par : internal/web/suivi.go. Le client IMAP est celui de brouillons.go.
+package brouillons
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/mail"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+// Recu : un mail reçu d'une entreprise suivie, ou l'avis que le mail n'est jamais arrivé (Echec).
+type Recu struct {
+	Le        time.Time
+	De, Objet string
+	Echec     bool
+}
+
+// Releve : ce qui a été trouvé, par adresse suivie, du plus ancien au plus récent.
+type Releve struct {
+	Envoyes map[string][]time.Time
+	Recus   map[string][]Recu
+}
+
+const (
+	delaiReleve     = 3 * time.Minute
+	parRecherche    = 20      // adresses par commande SEARCH : une ligne IMAP doit rester courte
+	parLecture      = 100     // mails par commande FETCH
+	tailleMaxEntete = 1 << 20 // au-delà, ce n'est pas un en-tête
+)
+
+// fournisseurs : les domaines que des milliers de gens partagent. Une entreprise en « @gmail.com » ne se reconnaît qu'à
+// son adresse entière : chercher le domaine ramènerait tous les mails de tout le monde.
+var fournisseurs = map[string]bool{"gmail.com": true, "googlemail.com": true, "outlook.com": true, "outlook.fr": true,
+	"hotmail.com": true, "hotmail.fr": true, "live.com": true, "live.fr": true, "msn.com": true, "yahoo.com": true, "yahoo.fr": true,
+	"orange.fr": true, "wanadoo.fr": true, "free.fr": true, "sfr.fr": true, "neuf.fr": true, "bbox.fr": true, "numericable.fr": true,
+	"laposte.net": true, "icloud.com": true, "me.com": true, "gmx.fr": true, "gmx.com": true, "aol.com": true,
+	"proton.me": true, "protonmail.com": true, "ovh.net": true}
+
+// domainePropre rend le domaine d'une adresse, ou « » s'il est partagé.
+func domainePropre(adresse string) string {
+	_, domaine, _ := strings.Cut(strings.ToLower(adresse), "@")
+	if fournisseurs[domaine] {
+		return ""
+	}
+	return domaine
+}
+
+// Relever cherche les mails liés à ces adresses depuis un jour donné.
+func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time) (Releve, error) {
+	r := Releve{Envoyes: map[string][]time.Time{}, Recus: map[string][]Recu{}}
+	if len(adresses) == 0 {
+		return r, nil
+	}
+	b, dossiers, err := connecter(ctx, c)
+	if err != nil {
+		return r, err
+	}
+	defer b.Fermer()
+	b.conn.SetDeadline(time.Now().Add(delaiReleve))
+	// L'arrêt de l'app coupe la connexion : la lecture en cours rend une erreur au lieu de bloquer.
+	defer context.AfterFunc(ctx, func() { b.conn.SetDeadline(time.Now()) })()
+
+	envoyes := dossierMarque(dossiers, `\sent`)
+	if envoyes == "" {
+		return r, errors.New(`aucun dossier de messages envoyés (\Sent) sur ce compte`)
+	}
+	recus := dossierMarque(dossiers, `\all`) // « Tous les messages » : retrouve aussi une réponse archivée
+	if recus == "" {
+		recus = "INBOX"
+	}
+
+	// 1. Les envois.
+	if err := b.s.examiner(envoyes); err != nil {
+		return r, err
+	}
+	for lot := range slices.Chunk(adresses, parRecherche) {
+		criteres := make([]string, len(lot))
+		for i, a := range lot {
+			criteres[i] = "TO " + chaine(a)
+		}
+		err := b.s.chercher(criteres, depuis, "TO CC BCC", func(le time.Time, h mail.Header) {
+			for _, a := range lot {
+				if slices.ContainsFunc(append(adressesDe(h, "To"), append(adressesDe(h, "Cc"), adressesDe(h, "Bcc")...)...),
+					func(d string) bool { return strings.EqualFold(d, a) }) {
+					r.Envoyes[a] = append(r.Envoyes[a], le)
+				}
+			}
+		})
+		if err != nil {
+			return r, err
+		}
+	}
+
+	// 2. Les réponses : de l'adresse écrite, ou de quelqu'un d'autre dans l'entreprise.
+	if err := b.s.examiner(recus); err != nil {
+		return r, err
+	}
+	for lot := range slices.Chunk(adresses, parRecherche) {
+		criteres := make([]string, len(lot))
+		for i, a := range lot {
+			criteres[i] = "FROM " + chaine(a)
+			if d := domainePropre(a); d != "" {
+				criteres[i] = "FROM " + chaine("@"+d)
+			}
+		}
+		err := b.s.chercher(criteres, depuis, "FROM SUBJECT AUTO-SUBMITTED", func(le time.Time, h mail.Header) {
+			// RFC 3834 : un accusé de réception automatique le dit. Ce n'est pas une réponse.
+			if auto := strings.ToLower(strings.TrimSpace(h.Get("Auto-Submitted"))); auto != "" && auto != "no" {
+				return
+			}
+			de := adressesDe(h, "From")
+			if len(de) == 0 || strings.EqualFold(de[0], c.Adresse) {
+				return
+			}
+			for _, a := range lot {
+				if strings.EqualFold(de[0], a) || domainePropre(a) != "" && domainePropre(a) == domainePropre(de[0]) {
+					r.Recus[a] = append(r.Recus[a], Recu{Le: le, De: propre(de[0], 254), Objet: objetLisible(h)})
+				}
+			}
+		})
+		if err != nil {
+			return r, err
+		}
+	}
+
+	// 3. Les adresses invalides : Gmail les nomme dans un en-tête de son avis de non-distribution.
+	err = b.s.chercher([]string{`FROM "mailer-daemon@"`}, depuis, "X-FAILED-RECIPIENTS", func(le time.Time, h mail.Header) {
+		for d := range strings.SplitSeq(h.Get("X-Failed-Recipients"), ",") {
+			for _, a := range adresses {
+				if strings.EqualFold(strings.TrimSpace(d), a) {
+					r.Recus[a] = append(r.Recus[a], Recu{Le: le, Echec: true})
+				}
+			}
+		}
+	})
+	for a := range r.Envoyes {
+		slices.SortFunc(r.Envoyes[a], time.Time.Compare)
+	}
+	for a := range r.Recus {
+		slices.SortFunc(r.Recus[a], func(x, y Recu) int { return x.Le.Compare(y.Le) })
+	}
+	return r, err
+}
+
+// adressesDe rend les adresses d'un en-tête, sans les noms. Un en-tête illisible ne donne rien.
+func adressesDe(h mail.Header, nom string) []string {
+	liste, err := h.AddressList(nom)
+	if err != nil {
+		return nil
+	}
+	var as []string
+	for _, a := range liste {
+		as = append(as, a.Address)
+	}
+	return as
+}
+
+// objetLisible décode l'objet (« =?utf-8?q?… ») et le rend sur une ligne, borné : il vient d'un inconnu.
+func objetLisible(h mail.Header) string {
+	objet, err := new(mime.WordDecoder).DecodeHeader(h.Get("Subject"))
+	if err != nil {
+		objet = h.Get("Subject")
+	}
+	return propre(objet, 200)
+}
+
+// propre retire les caractères de contrôle et l'UTF-8 invalide, et coupe à max caractères.
+func propre(s string, max int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == unicode.ReplacementChar {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+	if rs := []rune(s); len(rs) > max {
+		s = string(rs[:max])
+	}
+	return s
+}
+
+// ---------- Les commandes IMAP de lecture ----------
+
+// examiner ouvre un dossier en LECTURE SEULE (RFC 9051 § 6.3.3) : le serveur refuserait toute modification.
+func (s *session) examiner(dossier string) error {
+	_, err := s.commande("EXAMINE " + chaine(dossier))
+	return err
+}
+
+// chercher trouve les mails qui passent AU MOINS UN des critères depuis ce jour, et passe à voir leur date d'arrivée et
+// les en-têtes demandés, rien d'autre.
+func (s *session) chercher(criteres []string, depuis time.Time, entetes string, voir func(time.Time, mail.Header)) error {
+	// OR prend exactement deux critères : pour trois, OR a OR b c.
+	requete := "UID SEARCH SINCE " + depuis.Format("2-Jan-2006") + " " + strings.Repeat("OR ", len(criteres)-1) + strings.Join(criteres, " ")
+	lignes, err := s.commande(requete)
+	if err != nil {
+		return err
+	}
+	var uids []string
+	for _, l := range lignes {
+		if reste, ok := strings.CutPrefix(l, "* SEARCH"); ok {
+			for u := range strings.FieldsSeq(reste) {
+				if _, err := strconv.ParseUint(u, 10, 32); err != nil {
+					return fmt.Errorf("réponse SEARCH inattendue : %q", tronquer(l))
+				}
+				uids = append(uids, u)
+			}
+		}
+	}
+	for lot := range slices.Chunk(uids, parLecture) {
+		if err := s.lireEntetes(strings.Join(lot, ","), entetes, voir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var (
+	dateArrivee = regexp.MustCompile(`INTERNALDATE "([^"]{1,40})"`)
+	litteral    = regexp.MustCompile(`\{([0-9]{1,9})\}$`)
+)
+
+// lireEntetes : UID FETCH. Chaque réponse contient un « littéral » : la ligne finit par {taille}, puis viennent autant
+// d'octets, puis la fin de la ligne. La date peut être avant ou après.
+func (s *session) lireEntetes(uids, entetes string, voir func(time.Time, mail.Header)) error {
+	s.n++
+	tag := fmt.Sprintf("A%03d", s.n)
+	if _, err := fmt.Fprintf(s.w, "%s UID FETCH %s (INTERNALDATE BODY.PEEK[HEADER.FIELDS (%s)])\r\n", tag, uids, entetes); err != nil {
+		return err
+	}
+	for {
+		ligne, err := s.lire()
+		if err != nil {
+			return err
+		}
+		if reste, ok := strings.CutPrefix(ligne, tag+" "); ok {
+			if !strings.HasPrefix(reste, "OK") {
+				return erreurServeur{tronquer(reste)}
+			}
+			return nil
+		}
+		var contenu []byte
+		for m := litteral.FindStringSubmatch(ligne); m != nil; m = litteral.FindStringSubmatch(ligne) {
+			taille, _ := strconv.Atoi(m[1])
+			if taille > tailleMaxEntete {
+				return errors.New("réponse IMAP démesurée")
+			}
+			morceau := make([]byte, taille)
+			if _, err := io.ReadFull(s.r, morceau); err != nil {
+				return err
+			}
+			contenu = append(contenu, morceau...)
+			suite, err := s.lire()
+			if err != nil {
+				return err
+			}
+			ligne = strings.TrimSuffix(ligne, m[0]) + suite
+		}
+		date := dateArrivee.FindStringSubmatch(ligne)
+		if contenu == nil || date == nil {
+			continue // une autre ligne « * », par exemple l'arrivée d'un nouveau mail
+		}
+		le, err := time.Parse("_2-Jan-2006 15:04:05 -0700", date[1])
+		if err != nil {
+			continue
+		}
+		// La ligne vide de fin d'en-têtes est ajoutée au cas où aucun en-tête demandé n'existe.
+		if m, err := mail.ReadMessage(bytes.NewReader(append(contenu, "\r\n\r\n"...))); err == nil {
+			voir(le, m.Header)
+		}
+	}
+}

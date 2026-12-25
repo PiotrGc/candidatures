@@ -11,6 +11,22 @@
   <p class="sous-titre">{{.Poste}} · {{.Type}}</p>
   <p class="etat-fiche"><span class="statut {{.Statut}}">{{.StatutLibelle}}</span>{{if .ARelancer}}<span class="rappel">À relancer depuis le {{.RelanceLe}}</span>{{end}}</p>
 
+  {{with .Mail}}
+  <section class="bloc" id="mail" aria-labelledby="t-mail">
+    {{if .Echec}}
+    <h2 id="t-mail">Adresse invalide</h2>
+    <p>Gmail a prévenu le {{.Le}} que ton mail n'est pas arrivé. Cherche une autre adresse, ou supprime cette candidature.</p>
+    {{else}}
+    <h2 id="t-mail">Mail reçu</h2>
+    <p>Le {{.Le}}, de {{.De}} : {{if .Objet}}« {{.Objet}} »{{else}}sans objet{{end}}. Lis-le dans Gmail, puis choisis la suite ci-dessous.</p>
+    {{end}}
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
+    <form method="post" action="/candidatures/{{$.ID}}/mail-vu">
+      <button class="bouton second-plan">Ça ne change rien</button>
+    </form>
+  </section>
+  {{end}}
+
   <section class="bloc" aria-labelledby="t-statut">
     <h2 id="t-statut">Changer de statut</h2>
     {{if .Erreur}}<p class="erreur" role="alert">{{.Erreur}}</p>{{end}}
@@ -62,7 +78,7 @@
     <form method="post" action="/candidatures/{{$.ID}}/brouillon">
       <button class="bouton second-plan">Préparer le brouillon Gmail</button>
     </form>
-    <p class="second">L'app range le mail dans tes Brouillons Gmail, sans l'envoyer. Relis-le, envoie-le depuis Gmail, puis marque cette candidature « Envoyée ».</p>
+    <p class="second">L'app range le mail dans tes Brouillons Gmail, sans l'envoyer. Relis-le, envoie-le depuis Gmail{{if $.SuiviMails}} : l'app verra l'envoi toute seule{{else}}, puis marque cette candidature « Envoyée »{{end}}.</p>
     {{end}}
   </section>
   {{end}}

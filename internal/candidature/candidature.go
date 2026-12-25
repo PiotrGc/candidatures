@@ -115,6 +115,14 @@ type Candidature struct {
 	// chaque relance) ; la prochaine relance se compte à partir de lui.
 	EnvoyeeLe      Jour
 	DernierContact Jour
+	// ReponseLe : le jour du dernier mail reçu de l'entreprise, trouvé par le suivi (V1.9). Vide : aucun. Le statut ne
+	// change pas pour autant : c'est Piotr qui lit le mail et choisit « Entretien » ou « Refus ».
+	ReponseLe Jour
+}
+
+// ReponseALire dit si l'entreprise a écrit depuis le dernier message de Piotr, sans qu'il ait encore choisi la suite.
+func (c Candidature) ReponseALire() bool {
+	return (c.Statut == Envoyee || c.Statut == Relancee) && !c.ReponseLe.IsZero() && !c.ReponseLe.Avant(c.DernierContact)
 }
 
 // Les tailles maximales, en caractères : assez pour tout vrai nom d'entreprise ou adresse d'offre, et une
@@ -230,9 +238,9 @@ func (c Candidature) Passer(vers Statut, le Jour) (Candidature, error) {
 }
 
 // RelanceLe rend le jour où relancer : le dernier contact + delai jours. false s'il n'y a rien à relancer
-// (pas encore envoyée, ou une réponse est arrivée : entretien, refus, accepté).
+// (pas encore envoyée, ou une réponse est arrivée : entretien, refus, accepté, ou un mail à lire).
 func (c Candidature) RelanceLe(delai int) (Jour, bool) {
-	if (c.Statut != Envoyee && c.Statut != Relancee) || c.DernierContact.IsZero() {
+	if (c.Statut != Envoyee && c.Statut != Relancee) || c.DernierContact.IsZero() || c.ReponseALire() {
 		return Jour{}, false
 	}
 	return c.DernierContact.Plus(delai), true

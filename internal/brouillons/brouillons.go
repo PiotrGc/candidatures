@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/mail"
 	"net/textproto"
+	"slices"
 	"strings"
 	"time"
 )
@@ -125,13 +126,27 @@ const (
 	delaiBrouillon = 60 * time.Second
 )
 
-// OuvrirBoite se connecte (TLS), s'identifie et trouve le dossier des brouillons (son attribut \Drafts).
+// OuvrirBoite se connecte et trouve le dossier des brouillons (son attribut \Drafts).
 func OuvrirBoite(ctx context.Context, c Compte) (*Boite, error) {
+	b, dossiers, err := connecter(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	if b.dossier = dossierMarque(dossiers, `\drafts`); b.dossier == "" {
+		b.conn.Close()
+		return nil, ErrPasDeBrouillons
+	}
+	return b, nil
+}
+
+// connecter se connecte (TLS), s'identifie, et rend la liste des dossiers (les lignes LIST). Sert aux brouillons et au
+// suivi des mails (suivi.go).
+func connecter(ctx context.Context, c Compte) (*Boite, []string, error) {
 	ctx, annuler := context.WithTimeout(ctx, delaiOuverture)
 	defer annuler()
 	hote, _, err := net.SplitHostPort(c.Serveur)
 	if err != nil {
-		return nil, fmt.Errorf("serveur IMAP %q : %w", c.Serveur, err)
+		return nil, nil, fmt.Errorf("serveur IMAP %q : %w", c.Serveur, err)
 	}
 	conf := &tls.Config{ServerName: hote, MinVersion: tls.VersionTLS12}
 	if c.Confiance != nil {
@@ -141,39 +156,33 @@ func OuvrirBoite(ctx context.Context, c Compte) (*Boite, error) {
 	d := tls.Dialer{Config: conf, NetDialer: &net.Dialer{Timeout: 10 * time.Second}}
 	brut, err := d.DialContext(ctx, "tcp", c.Serveur)
 	if err != nil {
-		return nil, fmt.Errorf("connexion IMAP : %w", err)
+		return nil, nil, fmt.Errorf("connexion IMAP : %w", err)
 	}
 	brut.SetDeadline(time.Now().Add(delaiOuverture))
 	b := &Boite{conn: brut, s: &session{r: bufio.NewReader(brut), w: brut}}
-	if err := b.preparer(c); err != nil {
+	dossiers, err := b.identifier(c)
+	if err != nil {
 		brut.Close()
-		return nil, err
+		return nil, nil, err
 	}
-	return b, nil
+	return b, dossiers, nil
 }
 
-// preparer : l'accueil du serveur, l'identification, puis le dossier des brouillons.
-func (b *Boite) preparer(c Compte) error {
+// identifier : l'accueil du serveur, l'identification, puis la liste des dossiers.
+func (b *Boite) identifier(c Compte) ([]string, error) {
 	s := b.s
 	if ligne, err := s.lire(); err != nil || !strings.HasPrefix(ligne, "* OK") {
-		return fmt.Errorf("accueil IMAP inattendu : %q %v", tronquer(ligne), err)
+		return nil, fmt.Errorf("accueil IMAP inattendu : %q %v", tronquer(ligne), err)
 	}
 	if _, err := s.commande("LOGIN " + chaine(c.Adresse) + " " + chaine(c.MotDePasse)); err != nil {
 		// Jamais le texte de la réponse du serveur : il pourrait citer la commande, donc le mot de passe.
 		var refus erreurServeur
 		if errors.As(err, &refus) {
-			return errors.New("connexion IMAP refusée : vérifie l'adresse et le mot de passe d'application")
+			return nil, errors.New("connexion IMAP refusée : vérifie l'adresse et le mot de passe d'application")
 		}
-		return fmt.Errorf("connexion IMAP interrompue pendant l'identification : %w", err) // réseau, délai
+		return nil, fmt.Errorf("connexion IMAP interrompue pendant l'identification : %w", err) // réseau, délai
 	}
-	lignes, err := s.commande(`LIST "" "*"`)
-	if err != nil {
-		return err
-	}
-	if b.dossier = dossierBrouillons(lignes); b.dossier == "" {
-		return ErrPasDeBrouillons
-	}
-	return nil
+	return s.commande(`LIST "" "*"`)
 }
 
 // Ranger range le message dans le dossier des brouillons, marqué \Draft.
@@ -260,15 +269,15 @@ type erreurServeur struct{ texte string }
 
 func (e erreurServeur) Error() string { return fmt.Sprintf("réponse IMAP : %q", e.texte) }
 
-// dossierBrouillons : le nom du dossier dont la ligne LIST porte l'attribut \Drafts.
+// dossierMarque : le nom du dossier dont la ligne LIST porte cet attribut (en minuscules : \drafts, \sent, \all).
 // « * LIST (\HasNoChildren \Drafts) "/" "[Gmail]/Brouillons" » → [Gmail]/Brouillons.
-func dossierBrouillons(lignes []string) string {
+func dossierMarque(lignes []string, attribut string) string {
 	for _, l := range lignes {
 		if !strings.HasPrefix(l, "* LIST (") {
 			continue
 		}
 		attributs, reste, ok := strings.Cut(l[len("* LIST ("):], ")")
-		if !ok || !strings.Contains(strings.ToLower(attributs), `\drafts`) {
+		if !ok || !slices.Contains(strings.Fields(strings.ToLower(attributs)), attribut) {
 			continue
 		}
 		reste = strings.TrimSpace(reste)

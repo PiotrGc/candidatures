@@ -24,6 +24,15 @@
     </div>
   </section>
 
+  {{if .ALire}}
+  <section class="bloc" id="a-lire" aria-labelledby="t-lire">
+    <h2 id="t-lire">Réponses à lire</h2>
+    <ul class="liste">{{range .ALire}}
+      <li><div class="quoi"><a href="/candidatures/{{.ID}}">{{.Entreprise}}</a><span>{{.Poste}} · {{.Quoi}}</span></div></li>{{end}}
+    </ul>
+  </section>
+  {{end}}
+
   <section class="bloc" id="a-relancer" aria-labelledby="t-relancer">
     <h2 id="t-relancer">À relancer aujourd'hui</h2>
     {{if .ARelancer}}

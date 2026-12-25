@@ -66,6 +66,7 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 	imap := options.String("imap", "imap.gmail.com:993", "serveur IMAP des brouillons (TLS)")
 	fichierLBA := options.String("lba-cle", "", "fichier qui contient la clé d'API de La bonne alternance (V1.4, un secret Docker ; vide : pas cette source)")
 	fichierVigie := options.String("jeton-vigie", "", "fichier qui contient le jeton de vigie, pour GET /api/relances (V1.5, un secret Docker ; vide : pas d'API)")
+	suivreMails := options.Bool("suivre-mails", false, "chercher dans Gmail les candidatures envoyées et les réponses (V1.9 ; lecture seule, en-têtes seulement)")
 	if err := options.Parse(args); err != nil {
 		return err
 	}
@@ -95,6 +96,12 @@ func lancer(ctx context.Context, stop context.CancelFunc, args []string, sortie 
 		}
 	}
 	cfg := web.Config{Base: b, MotDePasse: mdp, DossierPieces: *dossier, Gmail: gmail}
+	if *suivreMails {
+		if *gmailAdresse == "" {
+			return errors.New("-suivre-mails demande -gmail-adresse")
+		}
+		cfg.SuiviMails = ctx
+	}
 	if *fichierLBA != "" {
 		if cfg.CleLBA, err = lireCle(*fichierLBA, "clé de La bonne alternance"); err != nil {
 			return err

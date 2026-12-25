@@ -1,0 +1,198 @@
+// Le suivi automatique des mails (V1.9). Toutes les 15 minutes, l'app demande à Gmail les mails échangés avec les
+// entreprises des pistes, et en tire :
+//   - un mail envoyé à une candidature « à envoyer » : elle passe « envoyée », au vrai jour de l'envoi ;
+//   - un autre mail envoyé, 2 jours plus tard ou plus, sans réponse entre-temps : une relance ;
+//   - un mail reçu, ou une adresse invalide : signalé sur l'accueil et sur la fiche. La relance s'arrête. Le statut ne
+//     bouge pas : seul Piotr sait si c'est un entretien ou un refus.
+//
+// Ce que l'app a le droit de lire : voir internal/brouillons/suivi.go.
+// Utilisé par : serveur.go (Nouveau le lance, routes /mails et /candidatures/{id}/mail-vu).
+package web
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/PiotrGc/candidatures/internal/base"
+	"github.com/PiotrGc/candidatures/internal/brouillons"
+	c "github.com/PiotrGc/candidatures/internal/candidature"
+)
+
+const (
+	pasDuSuivi = 15 * time.Minute
+	// profondeur : jusqu'où chercher en arrière. La première vérification rattrape ainsi les envois passés.
+	profondeur = 120 * 24 * time.Hour
+	// ecartRelance : en dessous, un second mail est une correction (« j'ai oublié le CV »), pas une relance.
+	ecartRelance = 2
+)
+
+// suivi : l'état du suivi, lu par la page des pistes. relever est nil quand le suivi est éteint.
+type suivi struct {
+	relever func(context.Context, brouillons.Compte, []string, time.Time) (brouillons.Releve, error)
+	demande chan struct{} // « Vérifier maintenant »
+	mu      sync.Mutex
+	etat    etatSuivi
+}
+
+// etatSuivi : le résultat de la dernière vérification.
+type etatSuivi struct {
+	EnCours                 bool
+	Le, Erreur              string // Le : « 14:30 »
+	Envois, Relances, Recus int
+}
+
+// ligneMail : le mail reçu, sur la fiche.
+type ligneMail struct {
+	De, Objet, Le string
+	Echec         bool
+}
+
+func (a *App) etatDuSuivi() *etatSuivi {
+	if a.suivi.relever == nil {
+		return nil
+	}
+	a.suivi.mu.Lock()
+	defer a.suivi.mu.Unlock()
+	etat := a.suivi.etat
+	return &etat
+}
+
+// apresEnvoi : la fin d'une phrase, qui dépend du suivi.
+func (a *App) apresEnvoi() string {
+	if a.suivi.relever != nil {
+		return " : l'app verra chaque envoi toute seule"
+	}
+	return ", puis marque chaque candidature « envoyée »"
+}
+
+// suivreMails vérifie tout de suite, puis toutes les 15 minutes ou à la demande, jusqu'à l'arrêt de l'app.
+func (a *App) suivreMails(ctx context.Context) {
+	pas := time.NewTicker(pasDuSuivi)
+	defer pas.Stop()
+	for {
+		a.suivi.mu.Lock()
+		a.suivi.etat.EnCours = true
+		a.suivi.mu.Unlock()
+		etat, err := a.releverMails(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		etat.Le = a.maintenant().In(c.Paris).Format("15:04")
+		if err != nil {
+			log.Printf("suivi des mails : %v", err) // sans adresse ni objet : voir releverMails
+			etat.Erreur = "Gmail n'a pas pu être lu à " + etat.Le + " : nouvel essai dans 15 minutes."
+		}
+		a.suivi.mu.Lock()
+		a.suivi.etat = etat
+		a.suivi.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-pas.C:
+		case <-a.suivi.demande:
+		}
+	}
+}
+
+// releverMails fait une vérification et rend ce qu'elle a noté. Deux vérifications de suite donnent le même résultat en
+// base : tout se décide d'après les dates déjà connues.
+func (a *App) releverMails(ctx context.Context) (etatSuivi, error) {
+	var etat etatSuivi
+	suivies, err := a.base.ASuivre()
+	if err != nil {
+		return etat, err
+	}
+	adresses := make([]string, len(suivies))
+	for i, s := range suivies {
+		adresses[i] = s.Adresse
+	}
+	releve, err := a.suivi.relever(ctx, a.gmail, adresses, a.maintenant().Add(-profondeur))
+	if err != nil {
+		return etat, err
+	}
+	for _, s := range suivies {
+		if err := a.appliquer(&etat, s, releve.Envoyes[s.Adresse], releve.Recus[s.Adresse]); err != nil {
+			return etat, fmt.Errorf("candidature n°%d : %w", s.ID, err)
+		}
+	}
+	return etat, nil
+}
+
+// appliquer note en base ce que les mails d'UNE candidature apprennent. Les deux listes vont du plus ancien au plus récent.
+func (a *App) appliquer(etat *etatSuivi, s base.Suivie, envoyes []time.Time, recus []brouillons.Recu) error {
+	cand := s.Candidature
+	if cand.Statut == c.AEnvoyer {
+		if len(envoyes) == 0 {
+			return nil // un mail reçu avant l'envoi n'a pas de rapport (une lettre d'information, par exemple)
+		}
+		apres, err := a.base.ChangerStatut(cand.ID, c.Envoyee, c.JourDe(envoyes[0]))
+		if err != nil {
+			return err
+		}
+		cand = apres
+		etat.Envois++
+	}
+	// Le premier mail reçu depuis l'envoi, plus récent que celui déjà noté ; puis le dernier, qui est celui à montrer.
+	var premier, dernier *brouillons.Recu
+	for i := range recus {
+		if r := &recus[i]; !c.JourDe(r.Le).Avant(cand.EnvoyeeLe) && r.Le.After(s.VuJusquau) {
+			if premier == nil {
+				premier = r
+			}
+			dernier = r
+		}
+	}
+	for _, le := range envoyes {
+		if cand.ReponseALire() || premier != nil && !le.Before(premier.Le) {
+			break // l'entreprise a répondu : ce que Piotr envoie ensuite est une conversation
+		}
+		jour := c.JourDe(le)
+		if jour.Avant(cand.DernierContact.Plus(ecartRelance)) {
+			continue
+		}
+		apres, err := a.base.ChangerStatut(cand.ID, c.Relancee, jour)
+		if err != nil {
+			return err
+		}
+		cand = apres
+		etat.Relances++
+	}
+	if dernier == nil {
+		return nil
+	}
+	etat.Recus++
+	return a.base.NoterCourrier(cand.ID, base.Courrier{Le: dernier.Le, De: dernier.De, Objet: dernier.Objet, Echec: dernier.Echec})
+}
+
+// verifierMails : POST /mails, « Vérifier maintenant ». Une demande déjà en attente suffit.
+func (a *App) verifierMails(w http.ResponseWriter, r *http.Request) {
+	if a.suivi.relever == nil {
+		a.introuvable(w, r)
+		return
+	}
+	a.suivi.mu.Lock()
+	a.suivi.etat.EnCours = true // dès la page suivante, sans attendre que la vérification démarre
+	a.suivi.mu.Unlock()
+	select {
+	case a.suivi.demande <- struct{}{}:
+	default:
+	}
+	http.Redirect(w, r, "/pistes", http.StatusSeeOther)
+}
+
+// mailVu : POST /candidatures/{id}/mail-vu, « Ça ne change rien » : la relance reprend.
+func (a *App) mailVu(w http.ResponseWriter, r *http.Request) {
+	cand, ok := a.charger(w, r)
+	if !ok {
+		return
+	}
+	if err := a.base.MarquerCourrierVu(cand.ID); err != nil {
+		a.erreurInterne(w, err)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/candidatures/%d", cand.ID), http.StatusSeeOther)
+}

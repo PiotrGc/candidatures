@@ -15,7 +15,7 @@
     <h2 id="t-recherche">Chercher des entreprises</h2>
     <p class="second">Des entreprises du numérique d'Île-de-France, prises dans deux sources à la fois : {{if .AvecLBA}}La bonne alternance d'abord (les entreprises repérées par l'État comme susceptibles de recruter en alternance, tout le département dès la page 1), puis {{end}}l'annuaire officiel des entreprises (3 salariés et plus).{{if not .AvecLBA}} La bonne alternance demande une clé d'API (dans le homelab : -lba-cle).{{end}} Pour chacune, l'app cherche son site puis une adresse de recrutement ou de contact, jamais celle d'une personne. Chaque piste arrive dans tes candidatures, « à envoyer ».</p>
     {{with .Recherche}}{{if .EnCours}}
-    <p class="resultat" role="status">Recherche en cours ({{.Departement}}, page {{.Page}}{{if .LBA}}, avec {{.LBA}} entreprise(s) de La bonne alternance{{end}}) : {{.Vues}} entreprise(s) vue(s), {{.Trouvees}} piste(s) trouvée(s). L'app lit 20 sites à la fois : compte moins d'une minute par page. Une adresse est trouvée pour 1 entreprise sur 10 environ (beaucoup n'ont qu'un formulaire). <a href="/pistes">Recharger</a></p>
+    <p class="resultat" role="status">Recherche en cours ({{.Departement}}, page {{.Page}}{{if .LBA}}, avec {{.LBA}} entreprise(s) de La bonne alternance{{end}}) : {{.Vues}} entreprise(s) vue(s), {{.Trouvees}} piste(s) trouvée(s). L'app lit 20 sites à la fois : compte moins d'une minute par page. Une adresse est trouvée pour 1 entreprise sur 10 environ (beaucoup n'ont qu'un formulaire). <a href="/pistes" data-recharger>Recharger</a></p>
     {{else if .Departement}}
     <p class="resultat" role="status">Dernière recherche ({{.Departement}}, page {{.Page}}{{if .Pages}} sur {{.Pages}}{{end}}{{if .LBA}}, avec {{.LBA}} entreprise(s) de La bonne alternance{{end}}) : {{.Trouvees}} piste(s) trouvée(s), {{.SansAdresse}} sans site ni adresse utilisable, {{.Connues}} déjà connue(s).{{if .Erreur}} {{.Erreur}}{{end}}</p>
     {{end}}{{end}}
@@ -39,7 +39,7 @@
   <section class="bloc" id="brouillons" aria-labelledby="t-brouillons">
     <h2 id="t-brouillons">Brouillons Gmail</h2>
     <p>{{.SansBrouillon}} piste(s) en attente de brouillon. Aujourd'hui : {{.DuJour}} brouillon(s) sur {{.Plafond}} au plus.</p>
-    {{if .Recherche.Preparation}}<p class="resultat" role="status">Préparation en cours : {{.Recherche.Prepares}} brouillon(s) rangé(s) sur {{.Recherche.APreparer}}. <a href="/pistes#brouillons">Recharger</a></p>{{end}}
+    {{if .Recherche.Preparation}}<p class="resultat" role="status">Préparation en cours : {{.Recherche.Prepares}} brouillon(s) rangé(s) sur {{.Recherche.APreparer}}. <a href="/pistes" data-recharger>Recharger</a></p>{{end}}
     {{if .Manque}}
     <p class="second">Pour préparer des brouillons, il manque :</p>
     <ul>{{range .Manque}}<li>{{.}}</li>{{end}}</ul>
@@ -49,7 +49,20 @@
       <button class="bouton plein"{{if or (eq .Restant 0) (eq .SansBrouillon 0) .Recherche.Preparation}} disabled{{end}}>Préparer {{if lt .Restant .SansBrouillon}}{{.Restant}}{{else}}{{.SansBrouillon}}{{end}} brouillon(s)</button>
     </form>
     {{end}}
-    <p class="second">L'app n'envoie jamais de mail. Elle range chaque brouillon (ton modèle et ton CV) dans Gmail : relis-le, ajoute un mot sur l'entreprise si tu veux, envoie-le, puis marque la candidature « Envoyée » ; la relance à J+10 suit.</p>
+    <p class="second">L'app n'envoie jamais de mail. Elle range chaque brouillon (ton modèle et ton CV) dans Gmail : relis-le, ajoute un mot sur l'entreprise si tu veux, envoie-le{{if .Suivi}}. L'app voit l'envoi toute seule{{else}}, puis marque la candidature « Envoyée »{{end}} ; la relance à J+10 suit.</p>
   </section>
+
+  {{with .Suivi}}
+  <section class="bloc" id="mails" aria-labelledby="t-mails">
+    <h2 id="t-mails">Suivi des mails</h2>
+    <p role="status">{{if .Erreur}}{{.Erreur}}{{else if .Le}}Dernière vérification à {{.Le}} : {{.Envois}} envoi(s) et {{.Relances}} relance(s) notés, {{.Recus}} mail(s) reçu(s) à lire.{{else}}Première vérification en cours.{{end}}</p>
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
+    <form method="post" action="/mails">
+      <button class="bouton second-plan"{{if .EnCours}} disabled{{end}}>Vérifier maintenant</button>
+    </form>
+    {{if .EnCours}}<p class="resultat" role="status">Vérification en cours. <a href="/pistes" data-recharger>Recharger</a></p>{{end}}
+    <p class="second">Toutes les 15 minutes, l'app cherche dans Gmail les mails échangés avec les entreprises de tes pistes. Elle lit seulement l'expéditeur, le destinataire, la date et l'objet, jamais le texte, et ne modifie rien.</p>
+  </section>
+  {{end}}
 </main>
 {{end}}

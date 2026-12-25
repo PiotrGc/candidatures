@@ -96,6 +96,7 @@ type pagePistes struct {
 	Manque                         []string // ce qui manque pour préparer des brouillons
 	AvecLBA                        bool     // la clé de La bonne alternance est réglée (V1.4)
 	Annonce                        string
+	Suivi                          *etatSuivi // V1.9 : nil si le suivi des mails est éteint
 }
 
 // pageDesPistes : GET /pistes.
@@ -118,7 +119,7 @@ func (a *App) pageDesPistes(w http.ResponseWriter, r *http.Request) {
 	}
 	p := pagePistes{Titre: "Chercher des entreprises", Page: max(1, etat.Suivante), Recherche: etat, SansBrouillon: sans,
 		DuJour: duJour, Plafond: m.Plafond, Restant: max(0, m.Plafond-duJour), Manque: a.manque(m), Annonce: a.recherche.prendreAnnonce(),
-		AvecLBA: a.cleLBA != ""}
+		AvecLBA: a.cleLBA != "", Suivi: a.etatDuSuivi()}
 	for _, d := range pistes.DepartementsIDF {
 		p.Departements = append(p.Departements, choix{d, d, d == dep})
 	}
@@ -326,7 +327,7 @@ func (a *App) preparerBrouillons(w http.ResponseWriter, r *http.Request) {
 		case fait == 0:
 			a.recherche.annoncer("Aucun brouillon à préparer : pas de piste en attente.")
 		default:
-			a.recherche.annoncer(fmt.Sprintf("%d brouillon(s) rangé(s) dans Gmail. Relis-les et envoie-les depuis Gmail, puis marque chaque candidature « envoyée ».", fait))
+			a.recherche.annoncer(fmt.Sprintf("%d brouillon(s) rangé(s) dans Gmail. Relis-les et envoie-les depuis Gmail%s.", fait, a.apresEnvoi()))
 		}
 	}()
 	http.Redirect(w, r, "/pistes", http.StatusSeeOther)

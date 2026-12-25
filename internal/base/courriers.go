@@ -1,0 +1,98 @@
+// Le suivi des mails en base (V1.9) : quelles adresses suivre, et le dernier mail reçu de chaque entreprise.
+// Utilisé par : internal/web/suivi.go.
+package base
+
+import (
+	"database/sql"
+	"errors"
+	"time"
+
+	c "github.com/PiotrGc/candidatures/internal/candidature"
+)
+
+// Suivie : une candidature à suivre dans Gmail, et l'instant du dernier mail déjà noté (zéro : aucun).
+type Suivie struct {
+	c.Candidature
+	Adresse   string
+	VuJusquau time.Time
+}
+
+// Courrier : le dernier mail reçu. Echec : l'avis d'une adresse invalide.
+type Courrier struct {
+	Le        time.Time
+	De, Objet string
+	Echec     bool
+}
+
+// ASuivre rend les candidatures qui attendent quelque chose de Gmail : un brouillon rangé pas encore envoyé, ou une
+// réponse. Seules les pistes ont une adresse ; une candidature saisie à la main n'est pas suivie.
+func (b *Base) ASuivre() ([]Suivie, error) {
+	lignes, err := b.db.Query(`SELECT p.candidature_id, p.adresse, k.recu_le FROM pistes p
+		JOIN candidatures d ON d.id = p.candidature_id
+		LEFT JOIN courriers k ON k.candidature_id = p.candidature_id
+		WHERE d.statut IN ('envoyee', 'relancee') OR d.statut = 'a_envoyer' AND p.brouillon_le IS NOT NULL
+		ORDER BY p.candidature_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer lignes.Close()
+	var ss []Suivie
+	for lignes.Next() {
+		var s Suivie
+		var vu sql.NullString
+		if err := lignes.Scan(&s.ID, &s.Adresse, &vu); err != nil {
+			return nil, err
+		}
+		if vu.Valid {
+			if s.VuJusquau, err = time.Parse(time.RFC3339, vu.String); err != nil {
+				return nil, err
+			}
+		}
+		ss = append(ss, s)
+	}
+	if err := lignes.Err(); err != nil {
+		return nil, err
+	}
+	for i := range ss {
+		if ss[i].Candidature, err = b.Obtenir(ss[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return ss, nil
+}
+
+// NoterCourrier garde ce mail comme le dernier reçu pour la candidature id.
+func (b *Base) NoterCourrier(id int64, k Courrier) error {
+	sorte := "reponse"
+	if k.Echec {
+		sorte = "echec"
+	}
+	_, err := b.db.Exec(`INSERT INTO courriers (candidature_id, recu_le, jour, de, objet, sorte) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (candidature_id) DO UPDATE SET recu_le = excluded.recu_le, jour = excluded.jour, de = excluded.de,
+		objet = excluded.objet, sorte = excluded.sorte`,
+		id, k.Le.UTC().Format(time.RFC3339), c.JourDe(k.Le).String(), k.De, k.Objet, sorte)
+	return err
+}
+
+// CourrierDe rend le mail reçu à montrer sur la fiche, et false s'il n'y en a pas ou s'il a été marqué « vu ».
+func (b *Base) CourrierDe(id int64) (Courrier, bool, error) {
+	var k Courrier
+	var le, sorte string
+	err := b.db.QueryRow(`SELECT recu_le, de, objet, sorte FROM courriers WHERE candidature_id = ? AND sorte <> 'vu'`, id).
+		Scan(&le, &k.De, &k.Objet, &sorte)
+	if errors.Is(err, sql.ErrNoRows) {
+		return k, false, nil
+	} else if err != nil {
+		return k, false, err
+	}
+	k.Echec = sorte == "echec"
+	k.Le, err = time.Parse(time.RFC3339, le)
+	return k, err == nil, err
+}
+
+// MarquerCourrierVu : ce mail ne change rien (« bien reçu, nous revenons vers vous »). La relance reprend, et le suivi ne
+// signalera qu'un mail plus récent.
+func (b *Base) MarquerCourrierVu(id int64) error {
+	_, err := b.db.Exec(`UPDATE courriers SET sorte = 'vu' WHERE candidature_id = ?`, id)
+	return err
+}

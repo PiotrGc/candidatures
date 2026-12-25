@@ -104,6 +104,7 @@ type pageAccueil struct {
 	Phrase                  string
 	ARelancer, Entretiens   []ligneAccueil
 	Reponses                []ligneAccueil
+	ALire                   []ligneAccueil // V1.9 : les mails reçus, trouvés par le suivi
 }
 
 // circonference : le tour de l'anneau du compteur, de rayon 27 (2πr), dans l'unité du dessin SVG.
@@ -135,6 +136,12 @@ func (a *App) accueil(w http.ResponseWriter, r *http.Request) {
 	for _, cand := range relancesDuJour(cs, jour) {
 		p.ARelancer = append(p.ARelancer, ligneAccueil{ID: cand.ID, Entreprise: cand.Entreprise, Poste: cand.Poste,
 			Quoi: strings.ToLower(cand.Statut.Libelle()) + " " + ilYA(joursDepuis(cand.DernierContact, jour))})
+	}
+	for _, cand := range cs {
+		if cand.ReponseALire() {
+			p.ALire = append(p.ALire, ligneAccueil{ID: cand.ID, Entreprise: cand.Entreprise, Poste: cand.Poste,
+				Quoi: "mail reçu " + ilYA(joursDepuis(cand.ReponseLe, jour))})
+		}
 	}
 	for _, rdv := range c.EntretiensAVenir(cs, hist, jour) {
 		cand := parID[rdv.ID]

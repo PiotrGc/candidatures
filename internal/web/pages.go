@@ -204,6 +204,8 @@ type pageFiche struct {
 	// V1.1 : la piste (trouvée par la recherche d'entreprises), et le refus d'un brouillon.
 	Piste       *lignePiste
 	ErreurPiste string
+	SuiviMails  bool       // V1.9 : l'envoi se note tout seul
+	Mail        *ligneMail // V1.9 : le mail reçu, pas encore traité (suivi.go)
 }
 
 // lignePiste : la piste d'une candidature, sur sa fiche.
@@ -284,7 +286,8 @@ func (a *App) pageDeFiche(cand c.Candidature, erreur string, fe *feuille) (pageF
 		Type: libellesTypes[cand.Type], Lien: cand.Lien, LienCourt: lienCourt(cand.Lien), Lieu: cand.Lieu,
 		Source: cand.Source, Notes: cand.Notes, Statut: cand.Statut, StatutLibelle: cand.Statut.Libelle(),
 		EnvoyeeLe: dateLongue(cand.EnvoyeeLe), DernierContact: dateLongue(cand.DernierContact), RelanceLe: "—",
-		ARelancer: cand.ARelancer(jour, c.DelaiRelance), Aujourdhui: jour.String(), Erreur: erreur, Feuille: fe}
+		ARelancer: cand.ARelancer(jour, c.DelaiRelance), Aujourdhui: jour.String(), Erreur: erreur, Feuille: fe,
+		SuiviMails: a.suivi.relever != nil}
 	if le, ok := cand.RelanceLe(c.DelaiRelance); ok {
 		p.RelanceLe = dateLongue(le)
 	}
@@ -293,6 +296,15 @@ func (a *App) pageDeFiche(cand c.Candidature, erreur string, fe *feuille) (pageF
 			APreparer: piste.BrouillonLe.IsZero() && cand.Statut == c.AEnvoyer}
 		if !piste.BrouillonLe.IsZero() {
 			p.Piste.BrouillonLe = dateLongue(piste.BrouillonLe)
+		}
+	}
+	if cand.ReponseALire() {
+		k, ok, err := a.base.CourrierDe(cand.ID)
+		if err != nil {
+			return pageFiche{}, err
+		}
+		if ok {
+			p.Mail = &ligneMail{De: k.De, Objet: k.Objet, Le: dateLongue(c.JourDe(k.Le)), Echec: k.Echec}
 		}
 	}
 	for _, s := range c.Statuts() {

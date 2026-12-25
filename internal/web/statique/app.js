@@ -1,11 +1,12 @@
 // Le seul JavaScript de l'app. Servi sous /statique/app.js (la CSP interdit tout script écrit dans la page).
-// Tout marche sans lui : il ajoute cinq conforts.
+// Tout marche sans lui : il ajoute six conforts.
 //   1. La fenêtre d'ajout ou de modification devient modale : le reste de la page est inerte, le focus
 //      reste dedans, Échap la ferme.
 //   2. Un formulaire ne part qu'une fois, même après un double clic (pas de candidature en double).
 //   3. Un fichier trop gros est refusé avant l'envoi (le serveur le refuserait aussi, mais après 10 Mo).
 //   4. Le bouton « Copier » du bilan.
 //   5. L'app installée (V1.8) : la page hors ligne, et la barre du téléphone à la couleur du thème.
+//   6. Pendant une recherche ou une préparation, la page se met à jour toute seule (V1.9).
 'use strict';
 
 // 1. Le serveur rend la fenêtre avec l'attribut « open » (visible même sans JavaScript, mais pas modale).
@@ -82,3 +83,12 @@ const colorer = () => { barreSysteme.content = getComputedStyle(document.body).b
 colorer();
 document.head.append(barreSysteme);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', colorer);
+
+// 6. Un lien « Recharger » dans la page veut dire qu'un travail est en cours : on recharge toutes les 4 secondes, jusqu'à ce
+// que le serveur ne mette plus ce lien. location.reload() garde la position dans la page. On attend si l'onglet est
+// caché, ou si Piotr remplit un champ : recharger effacerait sa saisie.
+if (document.querySelector('a[data-recharger]')) {
+  setInterval(() => {
+    if (!document.hidden && !document.activeElement.matches('input, textarea')) window.location.reload();
+  }, 4000);
+}

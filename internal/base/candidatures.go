@@ -26,7 +26,9 @@ type requeteur interface {
 	Query(query string, args ...any) (*sql.Rows, error)
 }
 
-const colonnes = `id, entreprise, poste, type, lien, lieu, source, notes, statut, envoyee_le, dernier_contact_le`
+// La dernière colonne (V1.9) : le jour du dernier mail reçu, s'il n'a pas été marqué « vu ».
+const colonnes = `id, entreprise, poste, type, lien, lieu, source, notes, statut, envoyee_le, dernier_contact_le,
+	(SELECT jour FROM courriers WHERE candidature_id = candidatures.id AND sorte <> 'vu')`
 
 // horodatage : l'instant présent en UTC, au format RFC 3339, pour cree_le et modifie_le.
 func (b *Base) horodatage() string { return b.Maintenant().UTC().Format(time.RFC3339Nano) }
@@ -300,9 +302,9 @@ type scanneur interface{ Scan(dest ...any) error }
 func scanner(s scanneur) (c.Candidature, error) {
 	var cand c.Candidature
 	var typ, statut string
-	var envoyee, contact sql.NullString
+	var envoyee, contact, reponse sql.NullString
 	if err := s.Scan(&cand.ID, &cand.Entreprise, &cand.Poste, &typ, &cand.Lien, &cand.Lieu, &cand.Source,
-		&cand.Notes, &statut, &envoyee, &contact); err != nil {
+		&cand.Notes, &statut, &envoyee, &contact, &reponse); err != nil {
 		return cand, err
 	}
 	var err error
@@ -315,7 +317,10 @@ func scanner(s scanneur) (c.Candidature, error) {
 	if cand.EnvoyeeLe, err = jourLu(envoyee); err != nil {
 		return cand, err
 	}
-	cand.DernierContact, err = jourLu(contact)
+	if cand.DernierContact, err = jourLu(contact); err != nil {
+		return cand, err
+	}
+	cand.ReponseLe, err = jourLu(reponse)
 	return cand, err
 }
 
