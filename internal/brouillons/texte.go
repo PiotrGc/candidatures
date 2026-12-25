@@ -140,7 +140,9 @@ func parties(h textproto.MIMEHeader, corps io.Reader, profondeur int) (simple, e
 }
 
 var (
-	blocsCaches  = regexp.MustCompile(`(?is)<!--.*?-->|<(?:head|style|script|title)\b.*?</(?:head|style|script|title)\s*>`)
+	// Un bloc jamais fermé va jusqu'à la fin (\z). Sans ça, un mail piégé, plein de blocs ouverts, ferait relire toute la
+	// suite à chaque bloc : plus de 90 secondes mesurées pour 256 Ko.
+	blocsCaches  = regexp.MustCompile(`(?is)<!--.*?(?:-->|\z)|<(?:head|style|script|title)\b.*?(?:</(?:head|style|script|title)\s*>|\z)`)
 	blancs       = regexp.MustCompile(`\s+`)
 	finsDeLigne  = regexp.MustCompile(`(?i)<(?:br|/p|/div|/tr|/li|/h[1-6])\b[^>]*>`)
 	balises      = regexp.MustCompile(`<[^>]*>`)

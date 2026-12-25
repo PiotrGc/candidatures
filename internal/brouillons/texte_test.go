@@ -77,6 +77,15 @@ func TestTexteDuMail(t *testing.T) {
 			t.Errorf("%s : %q (%v)", nom, tronquer(got), err)
 		}
 	}
+	// Un mail piégé : des milliers de blocs jamais fermés, dans tout ce que l'app accepte de lire. Le temps doit rester
+	// proportionnel à la taille : relire la suite du mail à chaque bloc prendrait plus de 90 secondes.
+	for _, bloc := range []string{"<!--<head></head>", "<style <!-- -->", "<br ", "<", "<p>\n \n"} {
+		debut := time.Now()
+		texteDuMail([]byte("Content-Type: text/html\r\n\r\n" + strings.Repeat(bloc, debutDuMail/len(bloc))))
+		if d := time.Since(debut); d > 10*time.Second {
+			t.Errorf("mail piégé (%q) : %v", bloc, d)
+		}
+	}
 	for _, brut := range []string{"", "pas un mail", "Content-Type: application/pdf\r\n\r\n%PDF", "Subject: x\r\n\r\n  "} {
 		if got, err := texteDuMail([]byte(brut)); !errors.Is(err, ErrSansTexte) {
 			t.Errorf("%q : %q, %v", brut, got, err)
