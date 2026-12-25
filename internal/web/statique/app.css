@@ -332,6 +332,8 @@ h1, h2, h3 { text-wrap: balance; }
 .details dd { margin: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
 #mail p { overflow-wrap: anywhere; } /* l'objet et l'adresse viennent d'un inconnu */
 .notes { margin: 0; padding: 14px 16px; background: var(--carte); border-radius: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Un long mail défile dans son cadre : les boutons restent à portée. */
+.texte-mail { max-height: 50vh; overflow-y: auto; margin-bottom: 16px; }
 .actions-fiche { display: flex; align-items: center; gap: 20px; margin-top: 32px; }
 
 /* Les pièces jointes (V0.2) : une liste opaque à lignes, comme les détails ; la sorte en pastille neutre,

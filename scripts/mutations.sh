@@ -292,7 +292,7 @@ muter "page privée gardée sur l'appareil" internal/web/statique/sw.js "'/stati
 M=./internal/brouillons/
 F=internal/brouillons/suivi.go
 muter "dossier ouvert en écriture" $F 's.commande("EXAMINE "' 's.commande("SELECT "' $M
-muter "mails marqués comme lus" $F '(INTERNALDATE BODY.PEEK[' '(INTERNALDATE BODY[' $M
+muter "mails marqués comme lus" $F '"BODY.PEEK[HEADER.FIELDS ("' '"BODY[HEADER.FIELDS ("' $M
 muter "accusé automatique pris pour une réponse" $F 'auto != "" && auto != "no" {' 'auto == "x" {' $M
 muter "tout @gmail.com cherché" $F '	if fournisseurs[domaine] {' '	if false {' $M
 muter "retard pris pour un échec" $F '"(Delay)") {' '"(jamais)") {' $M
@@ -315,6 +315,14 @@ muter "candidature refusée encore suivie" internal/base/courriers.go "IN ('envo
 muter "mail vu encore signalé" internal/base/candidatures.go "AND sorte <> 'vu')" ')' $M
 muter "relance malgré une réponse" internal/candidature/candidature.go ' || c.ReponseALire() {' ' {' $M
 muter "« Recharger » vise une ancre" internal/web/gabarits/pistes.html 'sur {{.Recherche.APreparer}}. <a href="/pistes" data-recharger>' 'sur {{.Recherche.APreparer}}. <a href="/pistes#brouillons">' $M
+
+# ---------- V1.10 : le texte d'une réponse, lu à l'ouverture de la fiche ----------
+F=internal/brouillons/texte.go
+muter "texte d'un autre mail affiché" $F ' && arrivee.Equal(le)' '' ./internal/brouillons/
+muter "ouvrir la fiche marque le mail comme lu" $F '"BODY.PEEK[]<0.%d>"' '"BODY[]<0.%d>"' ./internal/brouillons/
+muter "pièce jointe prise pour le mail" $F 'if jointe || genre' 'if jointe && false || genre' ./internal/brouillons/
+muter "version HTML oubliée" $F 'strings.TrimSpace(simple) == ""; {' 'simple == ""; {' ./internal/brouillons/
+muter "texte demandé pour une adresse invalide" internal/web/suivi.go 'if m == nil || m.Echec ||' 'if m == nil ||' $M
 
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"

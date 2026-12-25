@@ -34,9 +34,11 @@ const (
 // suivi : l'état du suivi, lu par la page des pistes. relever est nil quand le suivi est éteint.
 type suivi struct {
 	relever func(context.Context, brouillons.Compte, []string, time.Time) (brouillons.Releve, error)
-	demande chan struct{} // « Vérifier maintenant »
-	mu      sync.Mutex
-	etat    etatSuivi
+	// lireTexte : le texte d'un mail reçu, demandé à Gmail quand Piotr ouvre la fiche (V1.10).
+	lireTexte func(context.Context, brouillons.Compte, string, time.Time) (string, error)
+	demande   chan struct{} // « Vérifier maintenant »
+	mu        sync.Mutex
+	etat      etatSuivi
 }
 
 // etatSuivi : le résultat de la dernière vérification.
@@ -51,6 +53,22 @@ type etatSuivi struct {
 type ligneMail struct {
 	De, Objet, Le string
 	Echec         bool
+	Texte         string // V1.10 : jamais gardé, relu dans Gmail à chaque ouverture de la fiche
+	Instant       time.Time
+}
+
+// ajouterTexte demande à Gmail le texte de ce mail. S'il ne vient pas, la fiche s'affiche sans lui et le dit : les boutons,
+// eux, marchent toujours.
+func (a *App) ajouterTexte(ctx context.Context, id int64, m *ligneMail) {
+	if m == nil || m.Echec || a.suivi.lireTexte == nil {
+		return
+	}
+	texte, err := a.suivi.lireTexte(ctx, a.gmail, m.De, m.Instant)
+	if err != nil {
+		log.Printf("texte du mail de la candidature n°%d : %v", id, err) // ni adresse, ni objet, ni texte : voir texte.go
+		return
+	}
+	m.Texte = texte
 }
 
 func (a *App) etatDuSuivi() *etatSuivi {
@@ -211,7 +229,7 @@ func (a *App) verifierMails(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/pistes", http.StatusSeeOther)
 }
 
-// mailVu : POST /candidatures/{id}/mail-vu, « Ça ne change rien » : la relance reprend.
+// mailVu : POST /candidatures/{id}/mail-vu, « Relance » : ce mail ne décide rien, la relance à J+10 reprend.
 func (a *App) mailVu(w http.ResponseWriter, r *http.Request) {
 	cand, ok := a.charger(w, r)
 	if !ok {

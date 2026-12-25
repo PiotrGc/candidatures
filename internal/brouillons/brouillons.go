@@ -159,7 +159,8 @@ func connecter(ctx context.Context, c Compte) (*Boite, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("connexion IMAP : %w", err)
 	}
-	brut.SetDeadline(time.Now().Add(delaiOuverture))
+	limite, _ := ctx.Deadline() // delaiOuverture, ou moins si l'appelant est pressé (texte.go)
+	brut.SetDeadline(limite)
 	b := &Boite{conn: brut, s: &session{r: bufio.NewReader(brut), w: brut}}
 	dossiers, err := b.identifier(c)
 	if err != nil {

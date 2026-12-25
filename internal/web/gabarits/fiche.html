@@ -16,14 +16,30 @@
     {{if .Echec}}
     <h2 id="t-mail">Adresse invalide</h2>
     <p>Gmail a prévenu le {{.Le}} que ton mail n'est pas arrivé. Cherche une autre adresse, ou supprime cette candidature.</p>
-    {{else}}
-    <h2 id="t-mail">Mail reçu</h2>
-    <p>Le {{.Le}}, de {{.De}} : {{if .Objet}}« {{.Objet}} »{{else}}sans objet{{end}}. Lis-le dans Gmail, puis choisis la suite ci-dessous.</p>
-    {{end}}
     {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form method="post" action="/candidatures/{{$.ID}}/mail-vu">
       <button class="bouton second-plan">Ça ne change rien</button>
     </form>
+    {{else}}
+    <h2 id="t-mail">Mail reçu</h2>
+    <p>Le {{.Le}}, de {{.De}} : {{if .Objet}}« {{.Objet}} »{{else}}sans objet{{end}}.</p>
+    {{if .Texte}}
+    <div class="notes texte-mail" role="region" aria-label="Texte du mail" tabindex="0">{{.Texte}}</div>
+    {{else}}
+    <p class="second">Le texte n'est pas disponible ici : ouvre ce mail dans Gmail.</p>
+    {{end}}
+    {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
+    <form class="passages" method="post" action="/candidatures/{{$.ID}}/statut">
+      <label class="champ quand"><span>Si c'est oui : le jour</span><input type="date" name="le" value="{{$.Aujourdhui}}" required></label>
+      <label class="champ quand"><span>et l'heure</span><input type="time" name="heure"></label>
+      <div class="actions">
+        <button name="vers" value="entretien" class="bouton plein">Oui, un entretien</button>
+        <button name="vers" value="refus" class="bouton second-plan">Non</button>
+        <button formaction="/candidatures/{{$.ID}}/mail-vu" formnovalidate class="bouton second-plan">Relance</button>
+      </div>
+    </form>
+    <p class="second">« Relance » : ce mail ne décide rien. L'app te rappelle de relancer 10 jours après ton dernier message.</p>
+    {{end}}
   </section>
   {{end}}
 

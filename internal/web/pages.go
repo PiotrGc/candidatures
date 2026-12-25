@@ -251,9 +251,17 @@ func (a *App) charger(w http.ResponseWriter, r *http.Request) (c.Candidature, bo
 
 // fiche : GET /candidatures/{id}.
 func (a *App) fiche(w http.ResponseWriter, r *http.Request) {
-	if cand, ok := a.charger(w, r); ok {
-		a.afficherFiche(w, http.StatusOK, cand, "", nil)
+	cand, ok := a.charger(w, r)
+	if !ok {
+		return
 	}
+	p, err := a.pageDeFiche(cand, "", nil)
+	if err != nil {
+		a.erreurInterne(w, err)
+		return
+	}
+	a.ajouterTexte(r.Context(), cand.ID, p.Mail) // ici seulement : les autres pages de la fiche n'attendent pas Gmail
+	a.rendre(w, http.StatusOK, "fiche", p)
 }
 
 // afficherFiche rend la fiche, avec un message d'erreur ou la fenêtre de modification si besoin.
@@ -304,12 +312,12 @@ func (a *App) pageDeFiche(cand c.Candidature, erreur string, fe *feuille) (pageF
 			return pageFiche{}, err
 		}
 		if ok {
-			p.Mail = &ligneMail{De: k.De, Objet: k.Objet, Le: dateLongue(c.JourDe(k.Le)), Echec: k.Echec}
+			p.Mail = &ligneMail{De: k.De, Objet: k.Objet, Le: dateLongue(c.JourDe(k.Le)), Echec: k.Echec, Instant: k.Le}
 		}
 	}
 	for _, s := range c.Statuts() {
 		if c.PeutPasser(cand.Statut, s) {
-			p.Passages = append(p.Passages, bouton{string(s), libellesPassages[s], principal[cand.Statut] == s})
+			p.Passages = append(p.Passages, bouton{string(s), libellesPassages[s], principal[cand.Statut] == s && p.Mail == nil}) // avec un mail, le bouton plein est « Oui »
 		}
 	}
 	for _, h := range hist {

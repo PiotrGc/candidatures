@@ -15,8 +15,9 @@ import (
 	"time"
 )
 
-// fauxMail : la date d'arrivée (au format IMAP) et les en-têtes. Le texte n'existe pas : le demander est une erreur.
-type fauxMail struct{ le, entetes string }
+// fauxMail : la date d'arrivée (au format IMAP), les en-têtes, et le corps (texte_test.go). Le suivi, lui, ne doit jamais
+// demander le corps : verifierLectureSeule.
+type fauxMail struct{ le, entetes, corps string }
 
 var (
 	critere  = regexp.MustCompile(`(TO|FROM) "([^"]*)"`)
@@ -42,6 +43,12 @@ func (f *fauxIMAP) lireBoite(c io.Writer, mails []fauxMail, args string) {
 				fmt.Fprintf(c, "* %d FETCH (UID %d BODY[HEADER.FIELDS (X)] {%d}\r\n%s INTERNALDATE %q)\r\n", n, n, garde.Len(), garde.String(), mails[n-1].le)
 			}
 		}
+		return
+	}
+	if m := demandeCorps.FindStringSubmatch(args); m != nil {
+		n, _ := strconv.Atoi(m[1])
+		brut := strings.ReplaceAll(mails[n-1].entetes+"\n\n"+mails[n-1].corps, "\n", "\r\n")
+		fmt.Fprintf(c, "* %d FETCH (UID %d INTERNALDATE %q BODY[]<0> {%d}\r\n%s)\r\n", n, n, mails[n-1].le, len(brut), brut)
 		return
 	}
 	trouves := ""
@@ -70,23 +77,23 @@ func TestRelever(t *testing.T) {
 	f := nouveauFaux(t)
 	f.boites = map[string][]fauxMail{
 		dossierEnvoyes: {
-			{"12-Dec-2026 09:00:00 +0100", "From: piotr.test@gmail.com\nTo: Atelier <Recrutement@atelier-nord.fr>"},
-			{" 1-Dec-2026 23:30:00 +0000", "From: piotr.test@gmail.com\nTo: recrutement@atelier-nord.fr"},
-			{"02-Dec-2026 10:00:00 +0100", "From: piotr.test@gmail.com\nTo: ami@exemple.fr"},
+			{"12-Dec-2026 09:00:00 +0100", "From: piotr.test@gmail.com\nTo: Atelier <Recrutement@atelier-nord.fr>", ""},
+			{" 1-Dec-2026 23:30:00 +0000", "From: piotr.test@gmail.com\nTo: recrutement@atelier-nord.fr", ""},
+			{"02-Dec-2026 10:00:00 +0100", "From: piotr.test@gmail.com\nTo: ami@exemple.fr", ""},
 			// Gmail cherche large : une adresse qui CONTIENT celle d'une entreprise suivie n'est pas elle.
-			{"03-Dec-2026 10:00:00 +0100", "From: piotr.test@gmail.com\nTo: pas-rh@lumen.fr"},
+			{"03-Dec-2026 10:00:00 +0100", "From: piotr.test@gmail.com\nTo: pas-rh@lumen.fr", ""},
 		},
 		"INBOX": {
-			{"14-Dec-2026 10:00:00 +0100", "From: =?windows-1252?Q?Andr=E9?= <andre@atelier-nord.fr>\nSubject: =?windows-1252?Q?R=E9ponse_=E0_l=92annonce?="},
-			{"13-Dec-2026 10:00:00 +0100", "From: recrutement@atelier-nord.fr\nSubject: Bien recu\nAuto-Submitted: auto-replied"},
-			{"15-Dec-2026 10:00:00 +0100", "From: Un Inconnu <inconnu@gmail.com>\nSubject: rien a voir"},
-			{"16-Dec-2026 10:00:00 +0100", "From: Studio <studio.fictif@gmail.com>\nSubject: Bonjour"},
-			{"17-Dec-2026 10:00:00 +0100", "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\nSubject: Delivery Status Notification (Failure)\nAuto-Submitted: auto-replied\nX-Failed-Recipients: rh@lumen.fr"},
-			{"16-Dec-2026 09:00:00 +0100", "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\nSubject: Delivery Status Notification (Delay)\nX-Failed-Recipients: rh@lumen.fr"},
-			{"17-Dec-2026 11:00:00 +0100", "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\nSubject: Delivery Status Notification (Failure)\nX-Failed-Recipients: ami@exemple.fr"},
+			{"14-Dec-2026 10:00:00 +0100", "From: =?windows-1252?Q?Andr=E9?= <andre@atelier-nord.fr>\nSubject: =?windows-1252?Q?R=E9ponse_=E0_l=92annonce?=", ""},
+			{"13-Dec-2026 10:00:00 +0100", "From: recrutement@atelier-nord.fr\nSubject: Bien recu\nAuto-Submitted: auto-replied", ""},
+			{"15-Dec-2026 10:00:00 +0100", "From: Un Inconnu <inconnu@gmail.com>\nSubject: rien a voir", ""},
+			{"16-Dec-2026 10:00:00 +0100", "From: Studio <studio.fictif@gmail.com>\nSubject: Bonjour", ""},
+			{"17-Dec-2026 10:00:00 +0100", "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\nSubject: Delivery Status Notification (Failure)\nAuto-Submitted: auto-replied\nX-Failed-Recipients: rh@lumen.fr", ""},
+			{"16-Dec-2026 09:00:00 +0100", "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\nSubject: Delivery Status Notification (Delay)\nX-Failed-Recipients: rh@lumen.fr", ""},
+			{"17-Dec-2026 11:00:00 +0100", "From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>\nSubject: Delivery Status Notification (Failure)\nX-Failed-Recipients: ami@exemple.fr", ""},
 			// De faux avis : la recherche de Gmail, large, peut les rendre ; l'app les ignore.
-			{"18-Dec-2026 11:00:00 +0100", "From: mailer-daemon@googlemail.com.pirate.fr\nSubject: Failure\nX-Failed-Recipients: rh@lumen.fr"},
-			{"18-Dec-2026 12:00:00 +0100", "From: \"mailer-daemon@googlemail.com\" <x@pirate.fr>\nSubject: Failure\nX-Failed-Recipients: rh@lumen.fr"},
+			{"18-Dec-2026 11:00:00 +0100", "From: mailer-daemon@googlemail.com.pirate.fr\nSubject: Failure\nX-Failed-Recipients: rh@lumen.fr", ""},
+			{"18-Dec-2026 12:00:00 +0100", "From: \"mailer-daemon@googlemail.com\" <x@pirate.fr>\nSubject: Failure\nX-Failed-Recipients: rh@lumen.fr", ""},
 		},
 	}
 	suivies := []string{"recrutement@atelier-nord.fr", "rh@lumen.fr", "studio.fictif@gmail.com"}
@@ -150,9 +157,9 @@ func TestReleverParLots(t *testing.T) {
 		adresses = append(adresses, fmt.Sprintf("rh@entreprise-%02d.fr", i))
 	}
 	for i := range parLecture + 1 {
-		envoyes = append(envoyes, fauxMail{"01-Dec-2026 10:00:00 +0100", "To: " + adresses[i%3]})
+		envoyes = append(envoyes, fauxMail{"01-Dec-2026 10:00:00 +0100", "To: " + adresses[i%3], ""})
 	}
-	envoyes = append(envoyes, fauxMail{"02-Dec-2026 10:00:00 +0100", "To: " + adresses[len(adresses)-1]})
+	envoyes = append(envoyes, fauxMail{"02-Dec-2026 10:00:00 +0100", "To: " + adresses[len(adresses)-1], ""})
 	f.boites = map[string][]fauxMail{dossierEnvoyes: envoyes}
 	r, err := releverFaux(t, f, adresses...)
 	if err != nil {

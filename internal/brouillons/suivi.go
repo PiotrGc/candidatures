@@ -5,7 +5,8 @@
 //     marque pas un mail comme lu ;
 //   - seulement les entreprises suivies : c'est Gmail qui cherche, par adresse ou par domaine. L'app ne reçoit rien des
 //     autres mails. Une exception : des avis de non-distribution, elle lit l'adresse en échec, la date et l'objet ;
-//   - jamais le texte d'un mail : seulement expéditeur, destinataires, objet, date, et « réponse automatique ».
+//   - jamais le texte d'un mail : seulement expéditeur, destinataires, objet, date, et « réponse automatique ». Le texte
+//     d'une réponse ne se lit que quand Piotr ouvre la fiche (V1.10, texte.go).
 //
 // Utilisé par : internal/web/suivi.go. Le client IMAP est celui de brouillons.go.
 package brouillons
@@ -72,12 +73,7 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 	if len(adresses) == 0 {
 		return r, nil
 	}
-	defer func() { // un refus du serveur peut citer la commande, donc une adresse suivie : jamais dans le journal
-		var refus erreurServeur
-		if errors.As(err, &refus) {
-			err = errors.New("Gmail a refusé une commande de lecture")
-		}
-	}()
+	defer func() { err = sansAdresse(err) }()
 	b, dossiers, err := connecter(ctx, c)
 	if err != nil {
 		return r, err
@@ -90,10 +86,6 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 	envoyes := dossierMarque(dossiers, `\sent`)
 	if envoyes == "" {
 		return r, errors.New(`aucun dossier de messages envoyés (\Sent) sur ce compte`)
-	}
-	recus := dossierMarque(dossiers, `\all`) // « Tous les messages » : retrouve aussi une réponse archivée
-	if recus == "" {
-		recus = "INBOX"
 	}
 
 	// 1. Les envois.
@@ -119,7 +111,7 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 	}
 
 	// 2. Les réponses : de l'adresse écrite, ou de quelqu'un d'autre dans l'entreprise.
-	if err := b.s.examiner(recus); err != nil {
+	if err := b.s.examiner(dossierRecus(dossiers)); err != nil {
 		return r, err
 	}
 	for lot := range slices.Chunk(adresses, parRecherche) {
@@ -192,6 +184,23 @@ var decodeur = mime.WordDecoder{CharsetReader: func(_ string, entree io.Reader) 
 var ponctuation1252 = strings.NewReplacer("\u0080", "€", "\u0085", "…", "\u0091", "‘", "\u0092", "’", "\u0093", "“", "\u0094", "”",
 	"\u0096", "–", "\u0097", "—", "\u009c", "œ")
 
+// dossierRecus : « Tous les messages », qui retrouve aussi une réponse archivée ; sinon, la boîte de réception.
+func dossierRecus(dossiers []string) string {
+	if tous := dossierMarque(dossiers, `\all`); tous != "" {
+		return tous
+	}
+	return "INBOX"
+}
+
+// sansAdresse : le refus d'un serveur peut citer la commande, donc une adresse suivie, qui ne va jamais dans le journal.
+func sansAdresse(err error) error {
+	var refus erreurServeur
+	if errors.As(err, &refus) {
+		return errors.New("Gmail a refusé une commande de lecture")
+	}
+	return err
+}
+
 // adressesDe rend les adresses d'un en-tête, sans les noms. Un en-tête illisible ne donne rien.
 func adressesDe(h mail.Header, nom string) []string {
 	liste, err := (&mail.AddressParser{WordDecoder: &decodeur}).ParseList(h.Get(nom))
@@ -239,22 +248,9 @@ func (s *session) examiner(dossier string) error {
 // chercher trouve les mails qui passent AU MOINS UN des critères depuis ce jour, et passe à voir leur date d'arrivée et
 // les en-têtes demandés, rien d'autre.
 func (s *session) chercher(criteres []string, depuis time.Time, entetes string, voir func(time.Time, mail.Header)) error {
-	// OR prend exactement deux critères : pour trois, OR a OR b c.
-	requete := "UID SEARCH SINCE " + depuis.Format("2-Jan-2006") + " " + strings.Repeat("OR ", len(criteres)-1) + strings.Join(criteres, " ")
-	lignes, err := s.commande(requete)
+	uids, err := s.uids(criteres, depuis)
 	if err != nil {
 		return err
-	}
-	var uids []string
-	for _, l := range lignes {
-		if reste, ok := strings.CutPrefix(l, "* SEARCH"); ok {
-			for u := range strings.FieldsSeq(reste) {
-				if _, err := strconv.ParseUint(u, 10, 32); err != nil {
-					return fmt.Errorf("réponse SEARCH inattendue : %q", tronquer(l))
-				}
-				uids = append(uids, u)
-			}
-		}
 	}
 	for lot := range slices.Chunk(uids, parLecture) {
 		if err := s.lireEntetes(strings.Join(lot, ","), entetes, voir); err != nil {
@@ -264,17 +260,49 @@ func (s *session) chercher(criteres []string, depuis time.Time, entetes string, 
 	return nil
 }
 
+// uids rend les numéros (UID) des mails qui passent au moins un des critères depuis ce jour.
+func (s *session) uids(criteres []string, depuis time.Time) ([]string, error) {
+	// OR prend exactement deux critères : pour trois, OR a OR b c.
+	requete := "UID SEARCH SINCE " + depuis.Format("2-Jan-2006") + " " + strings.Repeat("OR ", len(criteres)-1) + strings.Join(criteres, " ")
+	lignes, err := s.commande(requete)
+	if err != nil {
+		return nil, err
+	}
+	var uids []string
+	for _, l := range lignes {
+		if reste, ok := strings.CutPrefix(l, "* SEARCH"); ok {
+			for u := range strings.FieldsSeq(reste) {
+				if _, err := strconv.ParseUint(u, 10, 32); err != nil {
+					return nil, fmt.Errorf("réponse SEARCH inattendue : %q", tronquer(l))
+				}
+				uids = append(uids, u)
+			}
+		}
+	}
+	return uids, nil
+}
+
 var (
 	dateArrivee = regexp.MustCompile(`INTERNALDATE "([^"]{1,40})"`)
 	litteral    = regexp.MustCompile(`\{([0-9]{1,9})\}$`)
 )
 
-// lireEntetes : UID FETCH. Chaque réponse contient un « littéral » : la ligne finit par {taille}, puis viennent autant
-// d'octets, puis la fin de la ligne. La date peut être avant ou après.
+// lireEntetes passe à voir la date d'arrivée et les en-têtes demandés de ces mails.
 func (s *session) lireEntetes(uids, entetes string, voir func(time.Time, mail.Header)) error {
+	return s.fetch(uids, "BODY.PEEK[HEADER.FIELDS ("+entetes+")]", func(le time.Time, contenu []byte) {
+		// La ligne vide de fin d'en-têtes est ajoutée au cas où aucun en-tête demandé n'existe.
+		if m, err := mail.ReadMessage(bytes.NewReader(append(contenu, "\r\n\r\n"...))); err == nil {
+			voir(le, m.Header)
+		}
+	})
+}
+
+// fetch : UID FETCH d'un morceau de ces mails, et leur date d'arrivée. Chaque réponse contient un « littéral » : la ligne
+// finit par {taille}, puis viennent autant d'octets, puis la fin de la ligne. La date peut être avant ou après.
+func (s *session) fetch(uids, morceau string, voir func(time.Time, []byte)) error {
 	s.n++
 	tag := fmt.Sprintf("A%03d", s.n)
-	if _, err := fmt.Fprintf(s.w, "%s UID FETCH %s (INTERNALDATE BODY.PEEK[HEADER.FIELDS (%s)])\r\n", tag, uids, entetes); err != nil {
+	if _, err := fmt.Fprintf(s.w, "%s UID FETCH %s (INTERNALDATE %s)\r\n", tag, uids, morceau); err != nil {
 		return err
 	}
 	for {
@@ -294,11 +322,11 @@ func (s *session) lireEntetes(uids, entetes string, voir func(time.Time, mail.He
 			if taille > tailleMaxEntete {
 				return errors.New("réponse IMAP démesurée")
 			}
-			morceau := make([]byte, taille)
-			if _, err := io.ReadFull(s.r, morceau); err != nil {
+			octets := make([]byte, taille)
+			if _, err := io.ReadFull(s.r, octets); err != nil {
 				return err
 			}
-			contenu = append(contenu, morceau...)
+			contenu = append(contenu, octets...)
 			suite, err := s.lire()
 			if err != nil {
 				return err
@@ -313,9 +341,6 @@ func (s *session) lireEntetes(uids, entetes string, voir func(time.Time, mail.He
 		if err != nil {
 			continue
 		}
-		// La ligne vide de fin d'en-têtes est ajoutée au cas où aucun en-tête demandé n'existe.
-		if m, err := mail.ReadMessage(bytes.NewReader(append(contenu, "\r\n\r\n"...))); err == nil {
-			voir(le, m.Header)
-		}
+		voir(le, contenu)
 	}
 }

@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -251,7 +253,7 @@ func TestSuiviStatutChangePendantLaLecture(t *testing.T) {
 	}
 }
 
-// Ce que Piotr voit : la réponse sur l'accueil et la fiche, la relance arrêtée, puis « Ça ne change rien ».
+// Ce que Piotr voit : la réponse sur l'accueil et la fiche, la relance arrêtée, puis « Relance ».
 func TestMailRecuSurLaFiche(t *testing.T) {
 	e := nouvelEssai(t)
 	e.connecter()
@@ -264,7 +266,7 @@ func TestMailRecuSurLaFiche(t *testing.T) {
 	passer(t, a)
 	contient(t, "accueil", e.get("/"), "Réponses à lire", "Lumen Studio", "mail reçu il y a")
 	r := e.get(chemin(id))
-	contient(t, "fiche", r, "Mail reçu", "lea@lumen.fr", "&lt;b&gt;Entretien&lt;/b&gt;", "Ça ne change rien")
+	contient(t, "fiche", r, "Mail reçu", "lea@lumen.fr", "&lt;b&gt;Entretien&lt;/b&gt;", "Oui, un entretien", "Relance</button>", "Le texte n'est pas disponible ici")
 	if strings.Contains(r.corps, "À relancer depuis le") {
 		t.Error("la relance ne s'arrête pas après une réponse")
 	}
@@ -272,7 +274,7 @@ func TestMailRecuSurLaFiche(t *testing.T) {
 	attendre(t, "mail vu", e.post(chemin(id)+"/mail-vu", nil), http.StatusSeeOther, chemin(id))
 	passer(t, a)
 	r = e.get(chemin(id))
-	contient(t, "après « Ça ne change rien »", r, "À relancer depuis le")
+	contient(t, "après « Relance »", r, "À relancer depuis le")
 	if strings.Contains(r.corps, "Mail reçu") || strings.Contains(e.get("/").corps, "Réponses à lire") {
 		t.Error("le mail vu est encore signalé")
 	}
@@ -281,6 +283,77 @@ func TestMailRecuSurLaFiche(t *testing.T) {
 	passer(t, a)
 	contient(t, "adresse invalide", e.get(chemin(id)), "Adresse invalide")
 	contient(t, "adresse invalide sur l'accueil", e.get("/"), "adresse invalide, signalée il y a")
+}
+
+// V1.10 : le texte du mail s'affiche à l'ouverture de la fiche, échappé, et n'est gardé nulle part ; « Oui » et « Non »
+// changent le statut ; Gmail en panne laisse la fiche et ses boutons.
+func TestTexteDuMailSurLaFiche(t *testing.T) {
+	var journal bytes.Buffer
+	log.SetOutput(&journal)
+	defer log.SetOutput(os.Stderr)
+	recu := le(t, "2026-11-06 09:00")
+	var demandes []string
+	var panne error
+	ctx, annuler := context.WithCancel(context.Background())
+	defer annuler()
+	f := &fauxReleve{}
+	e := nouvelEssai(t, avecPistes(&fauxGmail{}, true), func(cfg *Config) {
+		cfg.SuiviMails, cfg.Relever = ctx, f.relever
+		cfg.LireTexte = func(_ context.Context, _ brouillons.Compte, de string, quand time.Time) (string, error) {
+			if !quand.Equal(recu) {
+				t.Errorf("mail du %v demandé, attendu %v", quand, recu)
+			}
+			demandes = append(demandes, de)
+			return "Bonjour,\n<script>alert(1)</script> mot-secret", panne
+		}
+	})
+	e.connecter()
+	e.attendreFin()
+	envoi := c.JourDe(le(t, "2026-11-03 09:00"))
+	ids := []int64{e.ajouterSuivie("Lumen Studio", "100000003", rh), e.ajouterSuivie("Kestrel", "100000002", "contact@kestrel.fr"),
+		e.ajouterSuivie("Orion Data", "100000005", "contact@orion-data.fr")}
+	for i, id := range ids {
+		e.base.ChangerStatut(id, c.Envoyee, envoi)
+		e.base.NoterCourrier(id, base.Courrier{Le: recu, De: fmt.Sprintf("lea%d@exemple.fr", i), Objet: "Suite", Echec: i == 2})
+	}
+	r := e.get(chemin(ids[0]))
+	contient(t, "fiche", r, "Bonjour,\n&lt;script&gt;alert(1)&lt;/script&gt; mot-secret", "Oui, un entretien", "Non</button>")
+	if strings.Contains(r.corps, "n'est pas disponible ici") || strings.Count(r.corps, "bouton plein") != 1 {
+		t.Error("le texte est annoncé absent, ou deux boutons pleins")
+	}
+	// Une adresse invalide n'a pas de texte à lire, et aucune autre page ne le demande.
+	e.get(chemin(ids[2]))
+	e.get("/")
+	e.get("/candidatures")
+	if fmt.Sprint(demandes) != "[lea0@exemple.fr]" {
+		t.Errorf("textes demandés : %v", demandes)
+	}
+	// Oui : un entretien, à son jour et à son heure. Non : un refus.
+	attendre(t, "oui", e.post(chemin(ids[0])+"/statut", url.Values{"vers": {"entretien"}, "le": {"2026-12-15"}, "heure": {"14:30"}}), http.StatusSeeOther, chemin(ids[0]))
+	attendre(t, "non", e.post(chemin(ids[1])+"/statut", url.Values{"vers": {"refus"}, "le": {"2026-12-07"}, "heure": {""}}), http.StatusSeeOther, chemin(ids[1]))
+	oui, _ := e.base.Obtenir(ids[0])
+	non, _ := e.base.Obtenir(ids[1])
+	if oui.Statut != c.Entretien || non.Statut != c.Refus {
+		t.Errorf("après « Oui » : %s, après « Non » : %s", oui.Statut, non.Statut)
+	}
+	if strings.Contains(e.get(chemin(ids[0])).corps, "mot-secret") {
+		t.Error("le mail s'affiche encore après la réponse")
+	}
+	// Rien de gardé : ni dans la base, ni dans le journal, même en panne.
+	panne = errors.New("coupure")
+	e.base.NoterCourrier(ids[2], base.Courrier{Le: recu, De: "lea@orion-data.fr", Objet: "Suite"})
+	contient(t, "Gmail en panne", e.get(chemin(ids[2])), "Le texte n'est pas disponible ici", "Oui, un entretien")
+	copie := filepath.Join(t.TempDir(), "copie.db")
+	if err := e.base.CopierVers(copie); err != nil {
+		t.Fatal(err)
+	}
+	octets, _ := os.ReadFile(copie)
+	if len(octets) == 0 || bytes.Contains(octets, []byte("mot-secret")) {
+		t.Error("le texte du mail est dans la base")
+	}
+	if s := journal.String(); !strings.Contains(s, fmt.Sprintf("candidature n°%d : coupure", ids[2])) || strings.Contains(s, "mot-secret") || strings.Contains(s, "orion") {
+		t.Errorf("journal : %q", s)
+	}
 }
 
 // attendreFin attend que la page des pistes ne montre plus de vérification en cours (5 s au plus).

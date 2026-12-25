@@ -44,6 +44,8 @@ type Config struct {
 	SuiviMails context.Context
 	// Relever : la lecture de Gmail. nil en vrai (brouillons.Relever) ; un faux dans les tests.
 	Relever func(ctx context.Context, compte brouillons.Compte, adresses []string, depuis time.Time) (brouillons.Releve, error)
+	// LireTexte : le texte d'un mail reçu (V1.10). nil en vrai (brouillons.LireTexte) ; un faux dans les tests.
+	LireTexte func(ctx context.Context, compte brouillons.Compte, de string, le time.Time) (string, error)
 }
 
 // App : l'état du site. Une seule par programme.
@@ -129,6 +131,10 @@ func Nouveau(cfg Config) (http.Handler, error) {
 		a.suivi.relever = cfg.Relever
 		if a.suivi.relever == nil {
 			a.suivi.relever = brouillons.Relever
+		}
+		a.suivi.lireTexte = cfg.LireTexte
+		if a.suivi.lireTexte == nil {
+			a.suivi.lireTexte = brouillons.LireTexte
 		}
 		a.suivi.demande = make(chan struct{}, 1)
 		go a.suivreMails(cfg.SuiviMails)
