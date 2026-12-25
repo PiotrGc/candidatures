@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -43,6 +44,7 @@ type etatSuivi struct {
 	EnCours                 bool
 	Le, Erreur              string // Le : « 14:30 »
 	Envois, Relances, Recus int
+	Rates                   int // les candidatures qui n'ont pas pu être mises à jour
 }
 
 // ligneMail : le mail reçu, sur la fiche.
@@ -87,6 +89,7 @@ func (a *App) suivreMails(ctx context.Context) {
 			etat.Erreur = "Gmail n'a pas pu être lu à " + etat.Le + " : nouvel essai dans 15 minutes."
 		}
 		a.suivi.mu.Lock()
+		etat.EnCours = len(a.suivi.demande) > 0 // « Vérifier maintenant » cliqué pendant ce passage : un autre suit
 		a.suivi.etat = etat
 		a.suivi.mu.Unlock()
 		select {
@@ -114,9 +117,18 @@ func (a *App) releverMails(ctx context.Context) (etatSuivi, error) {
 	if err != nil {
 		return etat, err
 	}
+	// Relues : la lecture de Gmail peut durer 3 minutes, et Piotr a pu changer un statut entre-temps.
+	if suivies, err = a.base.ASuivre(); err != nil {
+		return etat, err
+	}
 	for _, s := range suivies {
+		if ctx.Err() != nil {
+			return etat, ctx.Err()
+		}
+		// Une candidature en erreur n'arrête pas les autres : elle sera réessayée au prochain passage.
 		if err := a.appliquer(&etat, s, releve.Envoyes[s.Adresse], releve.Recus[s.Adresse]); err != nil {
-			return etat, fmt.Errorf("candidature n°%d : %w", s.ID, err)
+			log.Printf("suivi des mails : candidature n°%d : %v", s.ID, err)
+			etat.Rates++
 		}
 	}
 	return etat, nil
@@ -125,10 +137,25 @@ func (a *App) releverMails(ctx context.Context) (etatSuivi, error) {
 // appliquer note en base ce que les mails d'UNE candidature apprennent. Les deux listes vont du plus ancien au plus récent.
 func (a *App) appliquer(etat *etatSuivi, s base.Suivie, envoyes []time.Time, recus []brouillons.Recu) error {
 	cand := s.Candidature
+	// Les envois dont Piotr a annulé le passage ne comptent plus. Une copie : DeleteFunc écrit dans la liste.
+	envoyes = slices.DeleteFunc(slices.Clone(envoyes), func(le time.Time) bool { return !le.After(s.EnvoisApres) })
+	// Un échec de distribution ne vaut que pour les envois d'avant lui : un mail renvoyé depuis l'efface.
+	renvoye := func(echec time.Time) bool {
+		return slices.ContainsFunc(envoyes, func(le time.Time) bool { return le.After(echec) })
+	}
+	if s.Echec && renvoye(s.VuJusquau) {
+		if err := a.base.MarquerCourrierVu(cand.ID); err != nil {
+			return err
+		}
+		cand.ReponseLe = c.Jour{}
+	}
 	if cand.Statut == c.AEnvoyer {
-		if len(envoyes) == 0 {
+		// Un mail envoyé avant le jour du brouillon n'est pas cette candidature.
+		i := slices.IndexFunc(envoyes, func(le time.Time) bool { return !c.JourDe(le).Avant(s.BrouillonLe) })
+		if i < 0 {
 			return nil // un mail reçu avant l'envoi n'a pas de rapport (une lettre d'information, par exemple)
 		}
+		envoyes = envoyes[i:]
 		apres, err := a.base.ChangerStatut(cand.ID, c.Envoyee, c.JourDe(envoyes[0]))
 		if err != nil {
 			return err
@@ -139,7 +166,7 @@ func (a *App) appliquer(etat *etatSuivi, s base.Suivie, envoyes []time.Time, rec
 	// Le premier mail reçu depuis l'envoi, plus récent que celui déjà noté ; puis le dernier, qui est celui à montrer.
 	var premier, dernier *brouillons.Recu
 	for i := range recus {
-		if r := &recus[i]; !c.JourDe(r.Le).Avant(cand.EnvoyeeLe) && r.Le.After(s.VuJusquau) {
+		if r := &recus[i]; !c.JourDe(r.Le).Avant(cand.EnvoyeeLe) && r.Le.After(s.VuJusquau) && !(r.Echec && renvoye(r.Le)) {
 			if premier == nil {
 				premier = r
 			}

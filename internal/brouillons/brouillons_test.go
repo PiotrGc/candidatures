@@ -96,6 +96,11 @@ type fauxIMAP struct {
 	commandes      []string
 	depots         []depot
 	fini           chan struct{}
+	// Pour le suivi des mails (suivi_test.go) : le contenu des dossiers, les commandes entières (sauf LOGIN), et un
+	// refus qui cite la commande.
+	boites map[string][]fauxMail
+	lignes []string
+	refuse bool
 }
 
 type depot struct{ dossier, drapeaux, message string }
@@ -124,6 +129,7 @@ func nouveauFaux(t *testing.T) *fauxIMAP {
 }
 
 func (f *fauxIMAP) servir(c net.Conn) {
+	ouvert := "" // le dossier ouvert par EXAMINE
 	r := bufio.NewReader(c)
 	fmt.Fprint(c, "* OK faux IMAP prêt\r\n")
 	for {
@@ -135,6 +141,9 @@ func (f *fauxIMAP) servir(c net.Conn) {
 		tag, cmd, _ := strings.Cut(ligne, " ")
 		nom, args, _ := strings.Cut(cmd, " ")
 		f.commandes = append(f.commandes, nom) // jamais les arguments : ceux de LOGIN contiennent le mot de passe
+		if nom != "LOGIN" {
+			f.lignes = append(f.lignes, cmd)
+		}
 		switch nom {
 		case "LOGIN":
 			if args != `"piotr.test@gmail.com" "`+f.motDePasse+`"` {
@@ -147,6 +156,14 @@ func (f *fauxIMAP) servir(c net.Conn) {
 				fmt.Fprint(c, "* LIST (\\HasNoChildren \\Drafts) \"/\" \"[Gmail]/Brouillons\"\r\n")
 			}
 			fmt.Fprint(c, "* LIST (\\HasNoChildren \\Sent) \"/\" \"[Gmail]/Messages envoy&AOk-s\"\r\n")
+		case "EXAMINE":
+			ouvert = strings.Trim(args, `"`)
+		case "UID":
+			if f.refuse {
+				fmt.Fprintf(c, "%s BAD commande illisible : %s\r\n", tag, args)
+				continue
+			}
+			f.lireBoite(c, f.boites[ouvert], args)
 		case "APPEND":
 			// APPEND "dossier" (\Draft) {taille}
 			ouvre := strings.LastIndex(args, "{")

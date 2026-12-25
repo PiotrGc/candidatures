@@ -11,3 +11,7 @@ CREATE TABLE courriers (
   -- echec : l'adresse n'existe pas. vu : Piotr a dit que ce mail ne change rien, la relance reprend.
   sorte          TEXT NOT NULL CHECK (sorte IN ('reponse', 'echec', 'vu'))
 ) STRICT;
+
+-- L'instant où Piotr a annulé un envoi ou une relance (RFC 3339, UTC ; NULL : jamais). Le suivi ignore les envois d'avant :
+-- sinon il referait, au passage suivant, ce que Piotr vient d'annuler. Pas dans l'export non plus.
+ALTER TABLE pistes ADD COLUMN suivi_apres TEXT;

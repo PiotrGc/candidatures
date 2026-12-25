@@ -447,7 +447,7 @@ func TestPreparationUneSeuleFois(t *testing.T) {
 	e.chercherEtAttendre("92", "1")
 	e.reglerModele("3")
 	attendre(t, "première", e.post("/pistes/brouillons", nil), http.StatusSeeOther, "/pistes")
-	contient(t, "en cours", e.get("/pistes"), "Préparation en cours")
+	contient(t, "en cours", e.get("/pistes"), "Préparation en cours", `<a href="/pistes" data-recharger>`) // une ancre ne rechargerait pas
 	attendre(t, "seconde", e.post("/pistes/brouillons", nil), http.StatusSeeOther, "/pistes")
 	contient(t, "refus", e.get("/pistes"), "déjà en préparation")
 	close(g.retenue)

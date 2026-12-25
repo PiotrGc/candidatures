@@ -85,10 +85,13 @@ document.head.append(barreSysteme);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', colorer);
 
 // 6. Un lien « Recharger » dans la page veut dire qu'un travail est en cours : on recharge toutes les 4 secondes, jusqu'à ce
-// que le serveur ne mette plus ce lien. location.reload() garde la position dans la page. On attend si l'onglet est
-// caché, ou si Piotr remplit un champ : recharger effacerait sa saisie.
+// que le serveur ne mette plus ce lien. location.reload() garde la position dans la page. On ne recharge pas si l'onglet
+// est caché, si Piotr est sur un champ ou un bouton, ou s'il a déjà changé un champ : il perdrait sa place ou sa saisie.
+// Une annonce ne s'affiche qu'une fois : on laisse alors 15 secondes pour la lire.
 if (document.querySelector('a[data-recharger]')) {
+  let saisie = false;
+  document.addEventListener('input', () => { saisie = true; });
   setInterval(() => {
-    if (!document.hidden && !document.activeElement.matches('input, textarea')) window.location.reload();
-  }, 4000);
+    if (!document.hidden && !saisie && document.activeElement === document.body) window.location.reload();
+  }, document.querySelector('[data-annonce]') ? 15000 : 4000);
 }

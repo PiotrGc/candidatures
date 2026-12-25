@@ -123,6 +123,15 @@ func TestOptionsObligatoires(t *testing.T) {
 	if err := lancer(ctx, func() {}, []string{"-mot-de-passe", filepath.Join(t.TempDir(), "absent")}, &sortie); err == nil {
 		t.Error("fichier de mot de passe absent accepté")
 	}
+	// -suivre-mails (V1.9) sans compte Gmail : une erreur au démarrage, pas un suivi muet.
+	dossier := t.TempDir()
+	mdp := filepath.Join(dossier, "mdp")
+	os.WriteFile(mdp, []byte(rand.Text()), 0o600)
+	err := lancer(ctx, func() {}, []string{"-mot-de-passe", mdp, "-db", filepath.Join(dossier, "c.db"), "-fichiers", filepath.Join(dossier, "f"),
+		"-adresse", "127.0.0.1:0", "-suivre-mails"}, &sortie)
+	if err == nil || !strings.Contains(err.Error(), "-gmail-adresse") {
+		t.Errorf("-suivre-mails sans -gmail-adresse : %v", err)
+	}
 }
 
 // -copie-vers (V0.6) : écrit la copie et s'arrête, sans mot de passe ni serveur ; refuse une base absente.

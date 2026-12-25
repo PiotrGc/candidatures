@@ -4,14 +4,20 @@
 # Travaille sur une COPIE du dépôt : le dépôt monté en lecture seule n'est jamais modifié.
 # Lancer depuis la racine du dépôt (image Go épinglée, la même que pour les tests) :
 #   docker run --rm -v "$PWD":/src:ro -e GOCACHE=/tmp/c golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 sh /src/scripts/mutations.sh
+# Plus vite, en parts qui tournent en même temps : ajouter « -e PART=1/3 » (puis 2/3 et 3/3) à trois commandes.
 # Règles (kit Freelance, méthode § 6) : chaque mutation compile, change un résultat, et son motif n'apparaît
 # qu'une fois dans le fichier. Le code de sortie est le nombre de mutations qui survivent ou ne compilent pas.
 set -u
 cp -r /src /tmp/m && cd /tmp/m || exit 1
 problemes=0
+numero=0
+PART=${PART:-1/1}
 
 # muter NOM FICHIER ANCIEN NOUVEAU PAQUET
 muter() {
+  numero=$((numero + 1))
+  # Le témoin (la dernière) tourne dans chaque part : c'est lui qui prouve que le garde-fou marche.
+  if [ $((numero % ${PART#*/})) -ne $((${PART%/*} - 1)) ] && [ "$1" != "témoin invalide" ]; then return; fi
   cp "$2" "$2.orig"
   n=$(grep -cF "$3" "$2")
   if [ "$n" != "1" ]; then echo "MOTIF INTROUVABLE ($n fois) : $1"; problemes=$((problemes + 1)); return; fi
@@ -281,6 +287,33 @@ muter "service worker sans droit de demander les pages" $F '	w.Header().Set("Con
 muter "service worker gardé en cache" $F '	w.Header().Set("Cache-Control", "no-cache")' '	w.Header().Set("Cache-Control", "max-age=86400")' ./internal/web/
 muter "version sans l'apparence" $F '	fmt.Fprintf(h, "%+v", a.apparence())' '	fmt.Fprintf(h, "%+v", "")' ./internal/web/
 muter "page privée gardée sur l'appareil" internal/web/statique/sw.js "'/statique/icone.svg']" "'/candidatures']" ./internal/web/
+
+# ---------- V1.9 : le suivi automatique des mails, en lecture seule ----------
+M=./internal/brouillons/
+F=internal/brouillons/suivi.go
+muter "dossier ouvert en écriture" $F 's.commande("EXAMINE "' 's.commande("SELECT "' $M
+muter "mails marqués comme lus" $F '(INTERNALDATE BODY.PEEK[' '(INTERNALDATE BODY[' $M
+muter "accusé automatique pris pour une réponse" $F 'auto != "" && auto != "no" {' 'auto == "x" {' $M
+muter "tout @gmail.com cherché" $F '	if fournisseurs[domaine] {' '	if false {' $M
+muter "retard pris pour un échec" $F '"(Delay)") {' '"(jamais)") {' $M
+muter "adresse voisine prise pour la bonne" $F 'return strings.EqualFold(d, a) })' 'return strings.Contains(d, a) })' $M
+muter "refus de Gmail recopié dans le journal" $F 'if errors.As(err, &refus) {' 'if errors.As(err, &refus) && false {' $M
+muter "réponse d'Outlook perdue" $F '(&mail.AddressParser{WordDecoder: &decodeur})' '(&mail.AddressParser{})' $M
+M=./internal/web/
+F=internal/web/suivi.go
+muter "« Annuler » refait par le suivi" $F 'return !le.After(s.EnvoisApres) })' 'return false })' $M
+muter "envoi d'avant le brouillon compté" $F 'return !c.JourDe(le).Avant(s.BrouillonLe) })' 'return true })' $M
+muter "vieil échec gardé après un renvoi" $F '	if s.Echec && renvoye(s.VuJusquau) {' '	if false {' $M
+muter "correction comptée comme relance" $F '	ecartRelance = 2' '	ecartRelance = 1' $M
+muter "conversation comptée comme relance" $F 'premier != nil && !le.Before(premier.Le) {' 'premier != nil && false {' $M
+muter "mail déjà vu signalé" $F 'r.Le.After(s.VuJusquau) && !(' '!(' $M
+muter "statut d'avant la lecture de Gmail" $F '	if suivies, err = a.base.ASuivre(); err != nil {' '	if _, err = a.base.ASuivre(); err != nil {' $M
+muter "une erreur arrête les autres" $F '			etat.Rates++' '			return etat, err' $M
+muter "annulation pas notée" internal/base/candidatures.go '	if avant.Statut == c.Envoyee || avant.Statut == c.Relancee {' '	if false {' $M
+muter "candidature refusée encore suivie" internal/base/courriers.go "IN ('envoyee', 'relancee') OR" "IN ('envoyee', 'relancee', 'refus') OR" $M
+muter "mail vu encore signalé" internal/base/candidatures.go "AND sorte <> 'vu')" ')' $M
+muter "relance malgré une réponse" internal/candidature/candidature.go ' || c.ReponseALire() {' ' {' $M
+muter "« Recharger » vise une ancre" internal/web/gabarits/pistes.html 'sur {{.Recherche.APreparer}}. <a href="/pistes" data-recharger>' 'sur {{.Recherche.APreparer}}. <a href="/pistes#brouillons">' $M
 
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"

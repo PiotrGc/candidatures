@@ -1,10 +1,11 @@
 // Package brouillons : préparer un mail de candidature et le ranger dans les Brouillons d'une adresse
 // Gmail (V1.1). L'app n'envoie JAMAIS de mail : il n'y a ici aucun code SMTP. Piotr relit chaque brouillon
-// dans Gmail, l'envoie lui-même, puis marque la candidature « envoyée ».
+// dans Gmail et l'envoie lui-même ; le suivi des mails (suivi.go, V1.9) voit l'envoi, en lecture seule.
 // Utilisé par : internal/web (la page des pistes et la fiche d'une candidature).
 //
 // Le client IMAP est écrit à la main, juste ce qu'il faut (RFC 9051) : LOGIN, LIST (pour trouver le dossier
-// des brouillons par son attribut \Drafts, RFC 6154 : son nom change avec la langue), APPEND, LOGOUT.
+// des brouillons par son attribut \Drafts, RFC 6154 : son nom change avec la langue), APPEND, LOGOUT ; et pour le
+// suivi, EXAMINE, UID SEARCH et UID FETCH.
 // Le mot de passe d'application ne sort jamais de cette fonction : ni journal, ni message d'erreur.
 package brouillons
 

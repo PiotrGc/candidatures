@@ -261,6 +261,12 @@ func (b *Base) AnnulerDernierPassage(id int64) (c.Candidature, error) {
 	if _, err := tx.Exec(`DELETE FROM historique WHERE id = (SELECT max(id) FROM historique WHERE candidature_id = ?)`, id); err != nil {
 		return c.Candidature{}, err
 	}
+	// V1.9 : le suivi des mails ne doit pas refaire ce passage d'après les mêmes envois (courriers.go).
+	if avant.Statut == c.Envoyee || avant.Statut == c.Relancee {
+		if _, err := tx.Exec(`UPDATE pistes SET suivi_apres = ? WHERE candidature_id = ?`, b.Maintenant().UTC().Format(time.RFC3339), id); err != nil {
+			return c.Candidature{}, err
+		}
+	}
 	return apres, tx.Commit()
 }
 

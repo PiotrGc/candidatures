@@ -4,7 +4,7 @@
 //   - lecture seule : les dossiers sont ouverts par EXAMINE (jamais SELECT), les en-têtes lus par BODY.PEEK, qui ne
 //     marque pas un mail comme lu ;
 //   - seulement les entreprises suivies : c'est Gmail qui cherche, par adresse ou par domaine. L'app ne reçoit rien des
-//     autres mails. Une exception : des avis de non-distribution, elle lit l'adresse en échec et la date ;
+//     autres mails. Une exception : des avis de non-distribution, elle lit l'adresse en échec, la date et l'objet ;
 //   - jamais le texte d'un mail : seulement expéditeur, destinataires, objet, date, et « réponse automatique ».
 //
 // Utilisé par : internal/web/suivi.go. Le client IMAP est celui de brouillons.go.
@@ -64,11 +64,17 @@ func domainePropre(adresse string) string {
 }
 
 // Relever cherche les mails liés à ces adresses depuis un jour donné.
-func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time) (Releve, error) {
-	r := Releve{Envoyes: map[string][]time.Time{}, Recus: map[string][]Recu{}}
+func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time) (r Releve, err error) {
+	r = Releve{Envoyes: map[string][]time.Time{}, Recus: map[string][]Recu{}}
 	if len(adresses) == 0 {
 		return r, nil
 	}
+	defer func() { // un refus du serveur peut citer la commande, donc une adresse suivie : jamais dans le journal
+		var refus erreurServeur
+		if errors.As(err, &refus) {
+			err = errors.New("Gmail a refusé une commande de lecture")
+		}
+	}()
 	b, dossiers, err := connecter(ctx, c)
 	if err != nil {
 		return r, err
@@ -142,7 +148,10 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 	}
 
 	// 3. Les adresses invalides : Gmail les nomme dans un en-tête de son avis de non-distribution.
-	err = b.s.chercher([]string{`FROM "mailer-daemon@"`}, depuis, "X-FAILED-RECIPIENTS", func(le time.Time, h mail.Header) {
+	err = b.s.chercher([]string{`FROM "mailer-daemon@"`}, depuis, "X-FAILED-RECIPIENTS SUBJECT", func(le time.Time, h mail.Header) {
+		if strings.Contains(h.Get("Subject"), "(Delay)") {
+			return // seulement un retard : Gmail réessaie encore. L'échec, s'il vient, aura son propre avis.
+		}
 		for d := range strings.SplitSeq(h.Get("X-Failed-Recipients"), ",") {
 			for _, a := range adresses {
 				if strings.EqualFold(strings.TrimSpace(d), a) {
@@ -160,9 +169,26 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 	return r, err
 }
 
+// decodeur lit les mots encodés des en-têtes. Go ne connaît que l'UTF-8 et l'ISO-8859-1 ; Outlook écrit encore en
+// windows-1252, et un nom illisible (« André ») ferait perdre l'adresse avec lui.
+// shortcut: les autres alphabets sont lus comme du windows-1252, donc un objet en grec ou en chinois est illisible (l'adresse,
+// elle, reste juste) ; passer à golang.org/x/text si une entreprise écrit un jour ainsi.
+var decodeur = mime.WordDecoder{CharsetReader: func(_ string, entree io.Reader) (io.Reader, error) {
+	octets, err := io.ReadAll(entree)
+	runes := make([]rune, len(octets))
+	for i, o := range octets {
+		runes[i] = rune(o)
+	}
+	return strings.NewReader(ponctuation1252.Replace(string(runes))), err
+}}
+
+// ponctuation1252 : les signes courants que windows-1252 range là où l'ISO-8859-1 a des caractères de contrôle.
+var ponctuation1252 = strings.NewReplacer("\u0080", "€", "\u0085", "…", "\u0091", "‘", "\u0092", "’", "\u0093", "“", "\u0094", "”",
+	"\u0096", "–", "\u0097", "—", "\u009c", "œ")
+
 // adressesDe rend les adresses d'un en-tête, sans les noms. Un en-tête illisible ne donne rien.
 func adressesDe(h mail.Header, nom string) []string {
-	liste, err := h.AddressList(nom)
+	liste, err := (&mail.AddressParser{WordDecoder: &decodeur}).ParseList(h.Get(nom))
 	if err != nil {
 		return nil
 	}
@@ -175,7 +201,7 @@ func adressesDe(h mail.Header, nom string) []string {
 
 // objetLisible décode l'objet (« =?utf-8?q?… ») et le rend sur une ligne, borné : il vient d'un inconnu.
 func objetLisible(h mail.Header) string {
-	objet, err := new(mime.WordDecoder).DecodeHeader(h.Get("Subject"))
+	objet, err := decodeur.DecodeHeader(h.Get("Subject"))
 	if err != nil {
 		objet = h.Get("Subject")
 	}

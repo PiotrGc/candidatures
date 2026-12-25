@@ -25,7 +25,7 @@ flowchart LR
 ## Ce que j'ai appris
 - Écrire des règles métier (statuts, passages permis, relance à J+10, des jours lus à l'heure de Paris) et les faire défendre aussi par la base, avec des tables `STRICT` et des contraintes `CHECK`.
 - Sécuriser une app web sans framework : une CSP stricte, la protection CSRF, un cookie `__Host-`, et des pièces jointes vérifiées sur leurs premiers octets, d'après la fiche OWASP.
-- Tester ce que voit l'utilisateur. Playwright fait 20 tests, PC et téléphone, en sombre et en clair, dans la CI.
+- Tester ce que voit l'utilisateur. Playwright fait 24 tests, PC et téléphone, en sombre et en clair, dans la CI.
 - Livrer une image `scratch` de 20 Mo, et sauvegarder la base sans arrêter l'app (`VACUUM INTO`).
 
 Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/homelab), pour suivre mes candidatures de stage, d'alternance puis d'emploi :
@@ -56,6 +56,8 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V1.7** : Go 1.27.5, qui corrige les 6 failles de Go 1.27.4 atteintes par le code (govulncheck v1.11.0 : aucune faille restante) ; publiée en v1.7.1 (la v1.7.0 part d’avant la V1.5 : ne pas la déployer) (déployée dans le homelab V1.12 le 20/12/2026)
 - [x] **V1.7.2** : après une panne de l'annuaire ou un arrêt au bout de 40 minutes, la page Pistes repropose la page qui n'a pas été finie (avant : la page 1 ou la suivante) ; les 17 derniers faux positifs de Semgrep annotés, avec la raison (déployée dans le homelab V1.16 le 24/12/2026)
 - [x] **V1.8** : la version application : le site s'installe sur l'iPhone et sur le PC, avec son icône et sans la barre du navigateur ; une page claire quand le homelab ne répond pas, sans garder une seule candidature sur l'appareil (déployée dans le homelab V1.18 le 24/12/2026)
+
+- [ ] **V1.9** : le suivi automatique des mails : l'app voit dans Gmail, en lecture seule, les candidatures envoyées, les relances, les réponses et les adresses invalides ; et le lien « Recharger » des brouillons, qui recharge vraiment
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
@@ -92,6 +94,8 @@ Les tests par mutation (on casse exprès une règle, un test doit échouer), mê
 docker run --rm -v "$PWD":/src:ro -e GOCACHE=/tmp/c golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 sh /src/scripts/mutations.sh
 ```
 
+Plus vite, en trois parts lancées en même temps : ajouter `-e PART=1/3`, `-e PART=2/3` et `-e PART=3/3`.
+
 Les contrastes de la planche et du CSS de l'app (WCAG AA, thèmes clair et sombre) : `python3 scripts/contraste.py`.
 
 Les tests de bout en bout (V1.0) : Playwright parcourt l'app dans un vrai navigateur, sur PC et sur téléphone, en sombre et en clair (se connecter, ajouter par le « + », envoyer, joindre un PDF et le retélécharger, exporter, supprimer, changer l'apparence). L'app tourne depuis son image, Playwright depuis la sienne, épinglée par digest :
@@ -113,7 +117,7 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 | `internal/base` | SQLite : réglages, migrations numérotées, candidatures et historique, sessions, pièces jointes |
 | `internal/pieces` | les pièces jointes : types acceptés (extension et premiers octets), nom affiché, rangement sur le disque |
 | `internal/pistes` | la recherche d'entreprises (V1.1) : l'annuaire officiel et La bonne alternance (V1.4, `lba.go`), le site deviné, l'adresse générique, un client HTTP protégé contre le SSRF |
-| `internal/brouillons` | le mail de candidature (texte et CV) et son dépôt dans les Brouillons Gmail par IMAP ; aucun envoi |
+| `internal/brouillons` | le mail de candidature (texte et CV) et son dépôt dans les Brouillons Gmail par IMAP ; le suivi des mails en lecture seule (V1.9, `suivi.go`) ; aucun envoi |
 | `internal/metriques` | la page `/metrics`, au format de Prometheus, écrite à la main |
 | `internal/web` | le site : routes, connexion, écrans (`gabarits/`), CSS et JS (`statique/`), tout embarqué dans le binaire |
 | `design/planche.html` | la planche de design validée (trois maquettes, sombre et clair) |
@@ -151,6 +155,20 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 - **Rapide, comme mon ancien script** (V1.3, mon choix) : 20 sites lus en même temps, un User-Agent de navigateur (Chrome), et `robots.txt` n'est plus lu. Seule l'API de l'État garde sa pause (7 appels par seconde). Une page de 25 entreprises prend moins d'une minute, et une recherche peut aller jusqu'à 20 pages.
 - **Les brouillons** : un modèle de mail (objet et texte, `{entreprise}` remplacé) et un CV en PDF, réglés dans l'app (dans la base et le volume, jamais dans ce dépôt). L'app range chaque mail dans les Brouillons d'une adresse Gmail dédiée, par IMAP (`APPEND`, le dossier trouvé par son attribut `\Drafts`), avec un mot de passe d'application lu dans un secret Docker. **Elle n'envoie jamais de mail** : aucun code SMTP, et un test le vérifie. Au plus 20 brouillons par jour par défaut, réglable jusqu'à 450 (V1.3). Ils sont préparés en arrière-plan, sur une seule connexion IMAP (une seule identification, même pour 450 brouillons), et la page des pistes montre l'avancement.
 
+## Le suivi automatique des mails (V1.9)
+Éteint par défaut ; l'option `-suivre-mails` l'allume, avec le compte Gmail des brouillons (`-gmail-adresse` et son secret). Au démarrage, toutes les 15 minutes, ou par le bouton « Vérifier maintenant » de l'onglet « Chercher » :
+
+| Ce que Gmail contient | Ce que l'app fait |
+|---|---|
+| un mail envoyé à l'adresse de la piste, le jour du brouillon ou après | la candidature passe « envoyée », au vrai jour de l'envoi |
+| un autre envoi, 2 jours plus tard ou plus, sans réponse entre-temps | une relance, à son vrai jour |
+| un mail reçu de cette adresse ou de son domaine | « Réponses à lire » sur l'accueil, l'expéditeur et l'objet sur la fiche ; la relance s'arrête |
+| un avis de non-distribution | « Adresse invalide » sur la fiche ; la relance s'arrête, jusqu'à un nouvel envoi |
+
+- **Le statut ne va jamais plus loin tout seul** : je lis le mail et je choisis « Entretien » ou « Refus ». « Ça ne change rien » fait reprendre la relance, et « Annuler » tient : le suivi ne refait pas ce que j'annule.
+- **Lecture seule** : les dossiers sont ouverts par `EXAMINE`, les en-têtes lus par `BODY.PEEK` (un mail non lu le reste). Un test vérifie qu'aucune autre commande ne part.
+- **Le moins possible** : Gmail cherche lui-même, par adresse ou par domaine, et seulement pour les candidatures qui attendent quelque chose. L'app reçoit l'expéditeur, le destinataire, la date, l'objet et la marque « réponse automatique », **jamais le texte**. Elle garde en base le dernier mail reçu par candidature. Le journal ne contient ni adresse ni objet.
+
 ## L'API de vigie (V1.5)
 [vigie](https://github.com/PiotrGc/vigie) affiche les relances du jour dans le terminal. Il les lit ici :
 
@@ -179,6 +197,8 @@ Le même site, installable (une « PWA », Progressive Web App) : pas de second 
 **Rien de privé sur l'appareil.** Le service worker ne garde que quatre adresses publiques : la page hors ligne, le CSS, le script et l'icône. Les tests le vérifient deux fois : ces adresses doivent s'ouvrir sans session (`application_test.go`), et le cache d'un vrai navigateur ne doit contenir qu'elles (`e2e/application.spec.js`). Les formulaires ne passent pas par lui : envoyés hors ligne, ils donnent l'erreur habituelle du navigateur.
 
 ## Limites connues
+- **Le suivi des mails ne voit pas tout** (V1.9) : seules les pistes ont une adresse, donc une candidature saisie à la main n'est pas suivie ; une réponse envoyée depuis un autre domaine (un cabinet, un logiciel de recrutement) n'est pas vue, ni un mail de plus de 120 jours. Une lettre d'information de l'entreprise passe, elle, pour une réponse : « Ça ne change rien » la fait taire.
+- **Une restauration depuis l'export JSON oublie les « Ça ne change rien » et les « Annuler »** du suivi : il les signalera de nouveau. La sauvegarde du homelab, elle, garde tout.
 - **L'app installée n'a été testée que dans Chromium.** Les tests automatiques ne peuvent pas ouvrir de session dans WebKit, le moteur de Safari (voir `e2e/playwright.config.js`).
 - **450 brouillons par jour depuis ma boîte personnelle** : l'app ne fait que les ranger, mais en envoyer des centaines par jour peut faire prendre ma boîte pour un spammeur par Google. C'est moi qui règle le plafond, et moi qui envoie.
 - **Les sites ne savent pas qu'un robot les lit** (User-Agent de Chrome, `robots.txt` ignoré), mon choix du 17/12/2026.

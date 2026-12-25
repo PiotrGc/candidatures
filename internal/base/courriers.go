@@ -10,11 +10,14 @@ import (
 	c "github.com/PiotrGc/candidatures/internal/candidature"
 )
 
-// Suivie : une candidature à suivre dans Gmail, et l'instant du dernier mail déjà noté (zéro : aucun).
+// Suivie : une candidature à suivre dans Gmail, et ce que le suivi en sait déjà.
 type Suivie struct {
 	c.Candidature
-	Adresse   string
-	VuJusquau time.Time
+	Adresse     string
+	BrouillonLe c.Jour    // vide : pas de brouillon (envoyée à la main)
+	EnvoisApres time.Time // les envois jusque-là sont ignorés : Piotr a annulé (zéro : jamais)
+	VuJusquau   time.Time // le dernier mail reçu déjà noté (zéro : aucun)
+	Echec       bool      // ce dernier mail est un échec de distribution, pas encore marqué « vu »
 }
 
 // Courrier : le dernier mail reçu. Echec : l'avis d'une adresse invalide.
@@ -27,7 +30,8 @@ type Courrier struct {
 // ASuivre rend les candidatures qui attendent quelque chose de Gmail : un brouillon rangé pas encore envoyé, ou une
 // réponse. Seules les pistes ont une adresse ; une candidature saisie à la main n'est pas suivie.
 func (b *Base) ASuivre() ([]Suivie, error) {
-	lignes, err := b.db.Query(`SELECT p.candidature_id, p.adresse, k.recu_le FROM pistes p
+	lignes, err := b.db.Query(`SELECT p.candidature_id, p.adresse, p.brouillon_le, p.suivi_apres, k.recu_le,
+		coalesce(k.sorte = 'echec', 0) FROM pistes p
 		JOIN candidatures d ON d.id = p.candidature_id
 		LEFT JOIN courriers k ON k.candidature_id = p.candidature_id
 		WHERE d.statut IN ('envoyee', 'relancee') OR d.statut = 'a_envoyer' AND p.brouillon_le IS NOT NULL
@@ -39,14 +43,18 @@ func (b *Base) ASuivre() ([]Suivie, error) {
 	var ss []Suivie
 	for lignes.Next() {
 		var s Suivie
-		var vu sql.NullString
-		if err := lignes.Scan(&s.ID, &s.Adresse, &vu); err != nil {
+		var brouillon, apres, vu sql.NullString
+		if err := lignes.Scan(&s.ID, &s.Adresse, &brouillon, &apres, &vu, &s.Echec); err != nil {
 			return nil, err
 		}
-		if vu.Valid {
-			if s.VuJusquau, err = time.Parse(time.RFC3339, vu.String); err != nil {
-				return nil, err
-			}
+		if s.BrouillonLe, err = jourLu(brouillon); err != nil {
+			return nil, err
+		}
+		if s.EnvoisApres, err = instantLu(apres); err != nil {
+			return nil, err
+		}
+		if s.VuJusquau, err = instantLu(vu); err != nil {
+			return nil, err
 		}
 		ss = append(ss, s)
 	}
@@ -59,6 +67,14 @@ func (b *Base) ASuivre() ([]Suivie, error) {
 		}
 	}
 	return ss, nil
+}
+
+// instantLu relit un instant de la base ; NULL donne l'instant zéro.
+func instantLu(s sql.NullString) (time.Time, error) {
+	if !s.Valid {
+		return time.Time{}, nil
+	}
+	return time.Parse(time.RFC3339, s.String)
 }
 
 // NoterCourrier garde ce mail comme le dernier reçu pour la candidature id.

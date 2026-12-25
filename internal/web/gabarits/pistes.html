@@ -9,7 +9,7 @@
 </header>
 
 <main class="contenu etroit">
-  {{if .Annonce}}<p class="resultat" role="status">{{.Annonce}}</p>{{end}}
+  {{if .Annonce}}<p class="resultat" role="status" data-annonce>{{.Annonce}}</p>{{end}}
 
   <section class="bloc" aria-labelledby="t-recherche">
     <h2 id="t-recherche">Chercher des entreprises</h2>
@@ -55,7 +55,7 @@
   {{with .Suivi}}
   <section class="bloc" id="mails" aria-labelledby="t-mails">
     <h2 id="t-mails">Suivi des mails</h2>
-    <p role="status">{{if .Erreur}}{{.Erreur}}{{else if .Le}}Dernière vérification à {{.Le}} : {{.Envois}} envoi(s) et {{.Relances}} relance(s) notés, {{.Recus}} mail(s) reçu(s) à lire.{{else}}Première vérification en cours.{{end}}</p>
+    <p role="status">{{if .Erreur}}{{.Erreur}}{{else if .Le}}Dernière vérification à {{.Le}} : {{.Envois}} envoi(s) et {{.Relances}} relance(s) notés, {{.Recus}} nouveau(x) mail(s) reçu(s).{{if .Rates}} {{.Rates}} candidature(s) pas mises à jour : nouvel essai dans 15 minutes.{{end}}{{else}}Première vérification en cours.{{end}}</p>
     {{/* nosemgrep: python.django.security.django-no-csrf-token.django-no-csrf-token -- pas Django : CrossOriginProtection (serveur.go) refuse les POST venus d'un autre site */}}
     <form method="post" action="/mails">
       <button class="bouton second-plan"{{if .EnCours}} disabled{{end}}>Vérifier maintenant</button>
