@@ -57,7 +57,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V1.7.2** : après une panne de l'annuaire ou un arrêt au bout de 40 minutes, la page Pistes repropose la page qui n'a pas été finie (avant : la page 1 ou la suivante) ; les 17 derniers faux positifs de Semgrep annotés, avec la raison (déployée dans le homelab V1.16 le 24/12/2026)
 - [x] **V1.8** : la version application : le site s'installe sur l'iPhone et sur le PC, avec son icône et sans la barre du navigateur ; une page claire quand le homelab ne répond pas, sans garder une seule candidature sur l'appareil (déployée dans le homelab V1.18 le 24/12/2026)
 
-- [ ] **V1.9** : le suivi automatique des mails : l'app voit dans Gmail, en lecture seule, les candidatures envoyées, les relances, les réponses et les adresses invalides ; et le lien « Recharger » des brouillons, qui recharge vraiment
+- [x] **V1.9** : le suivi automatique des mails : l'app voit dans Gmail, en lecture seule, les candidatures envoyées, les relances, les réponses et les adresses invalides ; et le lien « Recharger » des brouillons, qui recharge vraiment (déployée dans le homelab le 25/12/2026)
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
