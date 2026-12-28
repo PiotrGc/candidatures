@@ -109,14 +109,14 @@ func TestModifiee(t *testing.T) {
 	c.ID = 7
 	saisie := Candidature{
 		ID: 99, Entreprise: "Atelier Sud", Poste: "Dév Go", Type: Alternance, Lien: "https://exemple.fr/o/1",
-		Lieu: "Paris", Source: "LinkedIn", Notes: "Relancer Marc",
+		Lieu: "Paris", Source: "LinkedIn", Notes: "Relancer Marc", Adresse: "rh@sud.fr",
 		// Ce qu'un formulaire trafiqué pourrait envoyer : Modifiee doit l'ignorer.
 		Statut: Accepte, EnvoyeeLe: jour(t, "2020-01-01"), DernierContact: jour(t, "2020-01-02"),
 	}
 	got := c.Modifiee(saisie)
 	attendu := c
 	attendu.Entreprise, attendu.Poste, attendu.Type, attendu.Lien = "Atelier Sud", "Dév Go", Alternance, "https://exemple.fr/o/1"
-	attendu.Lieu, attendu.Source, attendu.Notes = "Paris", "LinkedIn", "Relancer Marc"
+	attendu.Lieu, attendu.Source, attendu.Notes, attendu.Adresse = "Paris", "LinkedIn", "Relancer Marc", "rh@sud.fr"
 	if got != attendu {
 		t.Errorf("Modifiee = %+v\nattendu   %+v", got, attendu)
 	}

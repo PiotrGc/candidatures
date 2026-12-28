@@ -17,9 +17,9 @@ import (
 // formulaire : les champs tels qu'ils arrivent, en texte. On les garde tels quels pour les réafficher
 // quand une erreur renvoie le formulaire : Piotr ne retape rien.
 type formulaire struct {
-	Entreprise, Poste, Type, Lien, Lieu, Source, Notes string
-	Etat                                               string // création seulement : « a_envoyer » ou « envoyee »
-	EnvoyeeLe                                          string // création seulement : AAAA-MM-JJ, si Etat = envoyee
+	Entreprise, Poste, Type, Lien, Lieu, Source, Notes, Adresse string
+	Etat                                                        string // création seulement : « a_envoyer » ou « envoyee »
+	EnvoyeeLe                                                   string // création seulement : AAAA-MM-JJ, si Etat = envoyee
 }
 
 // lireFormulaire lit les champs du formulaire envoyé (déjà analysé par lirePost). Les espaces autour des
@@ -29,7 +29,7 @@ func lireFormulaire(r *http.Request) formulaire {
 	v := func(nom string) string { return strings.TrimSpace(r.PostFormValue(nom)) }
 	return formulaire{
 		Entreprise: v("entreprise"), Poste: v("poste"), Type: v("type"), Lien: v("lien"), Lieu: v("lieu"),
-		Source: v("source"), Etat: v("etat"), EnvoyeeLe: v("envoyee_le"),
+		Source: v("source"), Adresse: strings.ToLower(v("adresse")), Etat: v("etat"), EnvoyeeLe: v("envoyee_le"),
 		Notes: strings.TrimRight(strings.ReplaceAll(r.PostFormValue("notes"), "\r\n", "\n"), " \n\t"),
 	}
 }
@@ -37,7 +37,7 @@ func lireFormulaire(r *http.Request) formulaire {
 // depuisCandidature remplit le formulaire avec une candidature existante (pour la modifier).
 func depuisCandidature(cand c.Candidature) formulaire {
 	return formulaire{Entreprise: cand.Entreprise, Poste: cand.Poste, Type: string(cand.Type), Lien: cand.Lien,
-		Lieu: cand.Lieu, Source: cand.Source, Notes: cand.Notes}
+		Lieu: cand.Lieu, Source: cand.Source, Notes: cand.Notes, Adresse: cand.Adresse}
 }
 
 // errTypeManquant : aucun type coché (le formulaire en coche toujours un, sauf requête trafiquée).
@@ -50,7 +50,7 @@ func (f formulaire) champs() (c.Candidature, error) {
 		return c.Candidature{}, errTypeManquant
 	}
 	return c.Candidature{Entreprise: f.Entreprise, Poste: f.Poste, Type: typ, Lien: f.Lien, Lieu: f.Lieu,
-		Source: f.Source, Notes: f.Notes}, nil
+		Source: f.Source, Notes: f.Notes, Adresse: f.Adresse}, nil
 }
 
 // creation rend la nouvelle candidature, validée : à envoyer, ou déjà envoyée le jour choisi.
@@ -90,6 +90,7 @@ type feuille struct {
 	Types    []choix
 	Creation bool    // la création demande en plus l'état (à envoyer, déjà envoyée)
 	Etats    []choix // création seulement
+	Piste    bool    // une piste a déjà son adresse, trouvée par la recherche : le champ ne s'affiche pas
 }
 
 // libellesTypes : le nom affiché de chaque type.

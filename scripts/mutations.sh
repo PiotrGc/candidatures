@@ -303,7 +303,7 @@ muter "réponse d'Outlook perdue" $F '(&mail.AddressParser{WordDecoder: &decodeu
 M=./internal/web/
 F=internal/web/suivi.go
 muter "« Annuler » refait par le suivi" $F 'return !le.After(s.EnvoisApres) })' 'return false })' $M
-muter "envoi d'avant le brouillon compté" $F 'return !c.JourDe(le).Avant(s.BrouillonLe) })' 'return true })' $M
+muter "envoi d'avant le brouillon compté" $F 'return !c.JourDe(le).Avant(s.Depuis) })' 'return true })' $M
 muter "vieil échec gardé après un renvoi" $F '	if s.Echec && renvoye(s.VuJusquau) {' '	if false {' $M
 muter "correction comptée comme relance" $F '	ecartRelance = 2' '	ecartRelance = 1' $M
 muter "conversation comptée comme relance" $F 'premier != nil && !le.Before(premier.Le) {' 'premier != nil && false {' $M
@@ -323,6 +323,18 @@ muter "ouvrir la fiche marque le mail comme lu" $F '"BODY.PEEK[]<0.%d>"' '"BODY[
 muter "pièce jointe prise pour le mail" $F 'if jointe || genre' 'if jointe && false || genre' ./internal/brouillons/
 muter "version HTML oubliée" $F 'strings.TrimSpace(simple) == ""; {' 'simple == ""; {' ./internal/brouillons/
 muter "texte demandé pour une adresse invalide" internal/web/suivi.go 'if m == nil || m.Echec ||' 'if m == nil ||' $M
+
+# ---------- V1.11 : suivre aussi une candidature saisie à la main ----------
+M=./internal/web/
+muter "deux candidatures, une adresse" internal/base/candidatures.go 'if err == nil && prise {' 'if err == nil && prise && false {' ./internal/base/
+muter "sa propre adresse est prise" internal/base/candidatures.go 'COLLATE NOCASE AND id <> ?2)' 'COLLATE NOCASE AND id <> -?2)' ./internal/base/
+muter "piste d'une entreprise déjà saisie" internal/base/candidatures.go 'if p != nil && adresseLibre(tx, p.Adresse, 0) != nil {' 'if false {' ./internal/base/
+muter "annulations perdues par la migration" internal/base/migrations/0009_adresse.sql 'UPDATE candidatures SET suivi_apres = (SELECT suivi_apres' 'UPDATE candidatures SET suivi_apres = (SELECT NULL' ./internal/base/
+muter "adresse perdue à la restauration" internal/base/export.go 'l.Notes, l.Adresse, l.Statut, l.EnvoyeeLe' 'l.Notes, "", l.Statut, l.EnvoyeeLe' ./internal/base/
+muter "envoi d'avant la saisie compté" internal/base/courriers.go 's.Depuis = c.JourDe(saisie)' '_ = saisie' $M
+muter "candidature sans adresse demandée" internal/base/courriers.go "coalesce(p.adresse, d.adresse) <> '' AND" '' $M
+muter "plusieurs adresses acceptées" internal/candidature/candidature.go '!motifAdresse.MatchString(c.Adresse)' 'false' ./internal/candidature/
+muter "adresse redemandée pour une piste" internal/web/pages.go 'fe.Piste = aPiste' 'fe.Piste = false' $M
 
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"

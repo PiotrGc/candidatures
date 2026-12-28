@@ -30,12 +30,12 @@ var ErrRienAAnnuler = errors.New("aucun changement de statut à annuler")
 var ErrHistoriqueIncoherent = errors.New("l'historique ne correspond pas au statut actuel")
 
 // Modifiee rend une COPIE de la candidature avec les champs écrits à la main pris dans saisie : entreprise,
-// poste, type, lien, lieu, source et notes. L'identifiant, le statut et les dates restent ceux de c, même si
+// poste, type, lien, lieu, source, notes et adresse. L'identifiant, le statut et les dates restent ceux de c, même si
 // saisie en contient d'autres (un formulaire trafiqué, par exemple) : ils ne changent que par Passer et
 // Annuler, pour que l'historique reste juste. Le résultat n'est pas validé : c'est à l'appelant de le faire.
 func (c Candidature) Modifiee(saisie Candidature) Candidature {
 	c.Entreprise, c.Poste, c.Type = saisie.Entreprise, saisie.Poste, saisie.Type
-	c.Lien, c.Lieu, c.Source, c.Notes = saisie.Lien, saisie.Lieu, saisie.Source, saisie.Notes
+	c.Lien, c.Lieu, c.Source, c.Notes, c.Adresse = saisie.Lien, saisie.Lieu, saisie.Source, saisie.Notes, saisie.Adresse
 	return c
 }
 

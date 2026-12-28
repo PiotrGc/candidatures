@@ -21,6 +21,7 @@ func remplir(t *testing.T, b *Base) {
 	envoyee := brouillon("Kestrel <script>")
 	envoyee.Statut, envoyee.Notes = c.Envoyee, "Notes\nsur deux lignes ; « guillemets »"
 	envoyee.EnvoyeeLe, envoyee.DernierContact = jour(t, "2026-11-20"), jour(t, "2026-11-20")
+	envoyee.Adresse = "rh@kestrel.fr"
 	k, err := b.Creer(envoyee)
 	if err != nil {
 		t.Fatal(err)
@@ -119,11 +120,12 @@ func TestRestaurerRefuse(t *testing.T) {
 	texte := func(s string) *string { return &s }
 	cas := map[string]func(e *Export){
 		"autre format":                 func(e *Export) { e.Format = "autre" },
-		"autre version":                func(e *Export) { e.Version = 3 },
+		"autre version":                func(e *Export) { e.Version = 4 },
 		"statut inconnu":               func(e *Export) { e.Candidatures[0].Statut = "perdue" },
 		"type inconnu":                 func(e *Export) { e.Candidatures[0].Type = "cdi" },
 		"entreprise vide":              func(e *Export) { e.Candidatures[0].Entreprise = " " },
 		"lien javascript":              func(e *Export) { e.Candidatures[0].Lien = "javascript:alert(1)" },
+		"adresse fausse":               func(e *Export) { e.Candidatures[0].Adresse = "rh@kestrel.fr, x@y.fr" },
 		"jour impossible":              func(e *Export) { e.Candidatures[1].EnvoyeeLe = texte("2026-02-30") },
 		"horodatage faux":              func(e *Export) { e.Candidatures[0].CreeLe = "hier" },
 		"passage inconnu":              func(e *Export) { e.Historique[1].Vers = "perdue" }, // pas la dernière ligne de Kestrel

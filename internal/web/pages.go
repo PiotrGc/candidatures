@@ -164,7 +164,12 @@ func (a *App) creer(w http.ResponseWriter, r *http.Request) {
 		a.afficherListe(w, r, http.StatusUnprocessableEntity, fe)
 		return
 	}
-	if _, err := a.base.Creer(cand); err != nil {
+	if _, err := a.base.Creer(cand); errors.Is(err, base.ErrAdressePrise) {
+		fe := nouvelleFeuille("Nouvelle candidature", "/candidatures", "/candidatures", f, true)
+		fe.Erreur = phrase(err)
+		a.afficherListe(w, r, http.StatusUnprocessableEntity, fe)
+		return
+	} else if err != nil {
 		a.erreurInterne(w, err)
 		return
 	}
@@ -204,6 +209,7 @@ type pageFiche struct {
 	// V1.1 : la piste (trouvée par la recherche d'entreprises), et le refus d'un brouillon.
 	Piste       *lignePiste
 	ErreurPiste string
+	Adresse     string     // V1.11 : l'e-mail d'une candidature saisie à la main
 	SuiviMails  bool       // V1.9 : l'envoi se note tout seul
 	Mail        *ligneMail // V1.9 : le mail reçu, pas encore traité (suivi.go)
 }
@@ -292,12 +298,15 @@ func (a *App) pageDeFiche(cand c.Candidature, erreur string, fe *feuille) (pageF
 	}
 	p := pageFiche{Titre: cand.Entreprise, ID: cand.ID, Entreprise: cand.Entreprise, Poste: cand.Poste,
 		Type: libellesTypes[cand.Type], Lien: cand.Lien, LienCourt: lienCourt(cand.Lien), Lieu: cand.Lieu,
-		Source: cand.Source, Notes: cand.Notes, Statut: cand.Statut, StatutLibelle: cand.Statut.Libelle(),
+		Source: cand.Source, Notes: cand.Notes, Adresse: cand.Adresse, Statut: cand.Statut, StatutLibelle: cand.Statut.Libelle(),
 		EnvoyeeLe: dateLongue(cand.EnvoyeeLe), DernierContact: dateLongue(cand.DernierContact), RelanceLe: "—",
 		ARelancer: cand.ARelancer(jour, c.DelaiRelance), Aujourdhui: jour.String(), Erreur: erreur, Feuille: fe,
 		SuiviMails: a.suivi.relever != nil}
 	if le, ok := cand.RelanceLe(c.DelaiRelance); ok {
 		p.RelanceLe = dateLongue(le)
+	}
+	if fe != nil {
+		fe.Piste = aPiste
 	}
 	if aPiste {
 		p.Piste = &lignePiste{Siren: piste.Siren, Adresse: piste.Adresse, Page: piste.Page,
@@ -458,6 +467,11 @@ func (a *App) modifier(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := a.base.Modifier(cand.ID, saisie); errors.Is(err, base.ErrIntrouvable) { // supprimée entre-temps
 		a.introuvable(w, r)
+		return
+	} else if errors.Is(err, base.ErrAdressePrise) {
+		fe := a.feuilleModifier(cand, f)
+		fe.Erreur = phrase(err)
+		a.afficherFiche(w, http.StatusUnprocessableEntity, cand, "", fe)
 		return
 	} else if err != nil {
 		a.erreurInterne(w, err)

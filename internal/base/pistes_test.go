@@ -6,8 +6,10 @@ package base
 import (
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	c "github.com/PiotrGc/candidatures/internal/candidature"
 )
@@ -129,7 +131,7 @@ func TestExportAvecPistes(t *testing.T) {
 	src.AjouterPiste(brouillon("Kestrel"), piste("223456789", "recrutement@kestrel.fr"))
 	src.MarquerBrouillon(a, jour(t, "2026-12-10"))
 	avant, _ := src.Exporter()
-	if avant.Version != 2 || len(avant.Pistes) != 2 || *avant.Pistes[0].BrouillonLe != "2026-12-10" || avant.Pistes[1].BrouillonLe != nil {
+	if avant.Version != VersionExport || len(avant.Pistes) != 2 || *avant.Pistes[0].BrouillonLe != "2026-12-10" || avant.Pistes[1].BrouillonLe != nil {
 		t.Fatalf("export : %+v", avant.Pistes)
 	}
 	texte, _ := json.Marshal(avant)
@@ -159,5 +161,57 @@ func TestExportAvecPistes(t *testing.T) {
 		if _, _, err := d.Restaurer(e, partout); err == nil {
 			t.Errorf("%s : restauration acceptée", nom)
 		}
+	}
+}
+
+// V1.11 : une adresse ne sert qu'à une candidature, saisie à la main ou trouvée par la recherche.
+func TestAdressePrise(t *testing.T) {
+	b, _ := nouvelle(t)
+	b.AjouterPiste(brouillon("Kestrel"), piste("223456789", "recrutement@kestrel.fr"))
+	lumen := brouillon("Lumen")
+	lumen.Adresse = "rh@lumen.fr"
+	id, err := b.Creer(lumen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, adresse := range []string{"rh@lumen.fr", "recrutement@kestrel.fr"} {
+		autre := brouillon("Autre")
+		autre.Adresse = adresse
+		if _, err := b.Creer(autre); !errors.Is(err, ErrAdressePrise) {
+			t.Errorf("créer avec %s : %v", adresse, err)
+		}
+		if _, err := b.Modifier(1, autre); adresse == "rh@lumen.fr" && !errors.Is(err, ErrAdressePrise) {
+			t.Errorf("modifier avec %s : %v", adresse, err)
+		}
+	}
+	// La recherche ne propose pas une entreprise déjà saisie, quelle que soit la casse.
+	if _, err := b.AjouterPiste(brouillon("Lumen"), Piste{Siren: "323456789", Adresse: "RH@Lumen.fr", Page: "https://lumen.fr/"}); !errors.Is(err, ErrDoublon) {
+		t.Errorf("piste d'une entreprise déjà saisie : %v", err)
+	}
+	// Enregistrer sans rien changer marche : sa propre adresse n'est pas « prise ».
+	if cand, err := b.Modifier(id, lumen); err != nil || cand.Adresse != "rh@lumen.fr" {
+		t.Errorf("modifier sans changer : %+v, %v", cand, err)
+	}
+}
+
+// La migration n°9 déplace l'instant d'une annulation : sans lui, le suivi referait ce que Piotr a annulé.
+func TestMigrationGardeLesAnnulations(t *testing.T) {
+	toutes := migrations
+	defer func() { migrations = toutes }()
+	migrations = toutes[:8]
+	chemin := filepath.Join(t.TempDir(), "candidatures.db")
+	b := ouvrir(t, chemin)
+	if _, err := b.db.Exec(`INSERT INTO candidatures (id, entreprise, poste, type, statut, cree_le, modifie_le)
+		VALUES (1, 'Kestrel', 'x', 'stage', 'a_envoyer', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z');
+		INSERT INTO pistes (candidature_id, siren, adresse, page, brouillon_le, suivi_apres)
+		VALUES (1, '223456789', 'rh@kestrel.fr', 'https://kestrel.fr/', '2026-12-01', '2026-12-04T08:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	b.Fermer()
+	migrations = toutes
+	b = ouvrir(t, chemin)
+	defer b.Fermer()
+	if ss, err := b.ASuivre(); err != nil || len(ss) != 1 || ss[0].EnvoisApres.Format(time.DateOnly) != "2026-12-04" || ss[0].Depuis.String() != "2026-12-01" {
+		t.Errorf("après la migration : %+v, %v", ss, err)
 	}
 }

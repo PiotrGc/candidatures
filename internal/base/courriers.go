@@ -14,7 +14,7 @@ import (
 type Suivie struct {
 	c.Candidature
 	Adresse     string
-	BrouillonLe c.Jour    // vide : pas de brouillon (envoyée à la main)
+	Depuis      c.Jour    // le jour du brouillon, sinon de la saisie : un mail envoyé avant n'est pas cette candidature
 	EnvoisApres time.Time // les envois jusque-là sont ignorés : Piotr a annulé (zéro : jamais)
 	VuJusquau   time.Time // le dernier mail reçu déjà noté (zéro : aucun)
 	Echec       bool      // ce dernier mail est un échec de distribution, pas encore marqué « vu »
@@ -28,14 +28,15 @@ type Courrier struct {
 }
 
 // ASuivre rend les candidatures qui attendent quelque chose de Gmail : un brouillon rangé pas encore envoyé, ou une
-// réponse. Seules les pistes ont une adresse ; une candidature saisie à la main n'est pas suivie.
+// réponse. L'adresse est celle de la piste, ou celle saisie à la main (V1.11) ; sans adresse, pas de suivi.
 func (b *Base) ASuivre() ([]Suivie, error) {
-	lignes, err := b.db.Query(`SELECT p.candidature_id, p.adresse, p.brouillon_le, p.suivi_apres, k.recu_le,
-		coalesce(k.sorte = 'echec', 0) FROM pistes p
-		JOIN candidatures d ON d.id = p.candidature_id
-		LEFT JOIN courriers k ON k.candidature_id = p.candidature_id
-		WHERE d.statut IN ('envoyee', 'relancee') OR d.statut = 'a_envoyer' AND p.brouillon_le IS NOT NULL
-		ORDER BY p.candidature_id`)
+	lignes, err := b.db.Query(`SELECT d.id, coalesce(p.adresse, d.adresse), p.brouillon_le, d.cree_le, d.suivi_apres, k.recu_le,
+		coalesce(k.sorte = 'echec', 0) FROM candidatures d
+		LEFT JOIN pistes p ON p.candidature_id = d.id
+		LEFT JOIN courriers k ON k.candidature_id = d.id
+		WHERE coalesce(p.adresse, d.adresse) <> '' AND (d.statut IN ('envoyee', 'relancee') OR
+			d.statut = 'a_envoyer' AND (p.candidature_id IS NULL OR p.brouillon_le IS NOT NULL))
+		ORDER BY d.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -43,12 +44,19 @@ func (b *Base) ASuivre() ([]Suivie, error) {
 	var ss []Suivie
 	for lignes.Next() {
 		var s Suivie
-		var brouillon, apres, vu sql.NullString
-		if err := lignes.Scan(&s.ID, &s.Adresse, &brouillon, &apres, &vu, &s.Echec); err != nil {
+		var brouillon, creee, apres, vu sql.NullString
+		if err := lignes.Scan(&s.ID, &s.Adresse, &brouillon, &creee, &apres, &vu, &s.Echec); err != nil {
 			return nil, err
 		}
-		if s.BrouillonLe, err = jourLu(brouillon); err != nil {
+		if s.Depuis, err = jourLu(brouillon); err != nil {
 			return nil, err
+		}
+		if !brouillon.Valid {
+			saisie, err := instantLu(creee)
+			if err != nil {
+				return nil, err
+			}
+			s.Depuis = c.JourDe(saisie)
 		}
 		if s.EnvoisApres, err = instantLu(apres); err != nil {
 			return nil, err

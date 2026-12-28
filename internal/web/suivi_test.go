@@ -408,3 +408,44 @@ func TestSansSuivi(t *testing.T) {
 		t.Errorf("POST /mails sans suivi : %d", r.statut)
 	}
 }
+
+// V1.11 : une candidature saisie à la main avec une adresse est suivie comme une piste, à partir du jour de sa saisie.
+func TestSuiviAdresseSaisie(t *testing.T) {
+	e := nouvelEssai(t)
+	e.connecter()
+	champs := func(entreprise, adresse string) url.Values {
+		return url.Values{"entreprise": {entreprise}, "poste": {"Développeur"}, "type": {"alternance"}, "etat": {"a_envoyer"}, "adresse": {adresse}}
+	}
+	attendre(t, "ajout", e.post("/candidatures", champs("Lumen Studio", " RH@Lumen.fr ")), http.StatusSeeOther, "/candidatures")
+	attendre(t, "ajout sans adresse", e.post("/candidatures", champs("Orion Data", "")), http.StatusSeeOther, "/candidatures")
+	contient(t, "fiche", e.get(chemin(1)), "<dt>E-mail</dt><dd>rh@lumen.fr</dd>")
+	absent(t, "fiche sans adresse", e.get(chemin(2)), "<dt>E-mail</dt>")
+	for quoi, r := range map[string]reponse{"créer": e.post("/candidatures", champs("Autre", rh)), "modifier": e.post(chemin(2)+"/modifier", champs("Orion Data", rh)),
+		"adresse fausse": e.post(chemin(2)+"/modifier", champs("Orion Data", "rh@lumen.fr, x@y.fr"))} {
+		if r.statut != http.StatusUnprocessableEntity || !strings.Contains(r.corps, `class="erreur" role="alert"`) || !strings.Contains(r.corps, `name="adresse"`) {
+			t.Errorf("%s : %d", quoi, r.statut)
+		}
+	}
+	// Une piste a déjà son adresse : le formulaire ne la redemande pas.
+	piste := e.ajouterSuivie("Kestrel", "100000002", "contact@kestrel.fr")
+	absent(t, "modifier une piste", e.get(chemin(piste)+"/modifier"), `name="adresse"`)
+	e.base.Supprimer(piste)
+
+	hier, envoi := e.maintenant().Add(-24*time.Hour), e.maintenant().Add(time.Hour)
+	f := &fauxReleve{r: brouillons.Releve{Envoyes: map[string][]time.Time{rh: {hier}}}}
+	a := e.appSuivie(f)
+	if etat := passer(t, a); etat != (etatSuivi{}) || strings.Join(f.demandees, ",") != rh {
+		t.Errorf("un envoi d'avant la saisie : %+v, demandé %v", etat, f.demandees)
+	}
+	f.r.Envoyes[rh] = append(f.r.Envoyes[rh], envoi)
+	passer(t, a)
+	if cand, _ := e.base.Obtenir(1); cand.Statut != c.Envoyee || cand.EnvoyeeLe != c.JourDe(envoi) {
+		t.Errorf("après l'envoi : %+v", cand)
+	}
+	// « Annuler » tient aussi ici.
+	e.avancer(2 * time.Hour)
+	attendre(t, "annuler", e.post(chemin(1)+"/annuler", nil), http.StatusSeeOther, chemin(1))
+	if etat := passer(t, a); etat != (etatSuivi{}) {
+		t.Errorf("passage après l'annulation : %+v", etat)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -110,6 +111,7 @@ type Candidature struct {
 	Lieu       string
 	Source     string // où l'offre a été trouvée : LinkedIn, Indeed, jobboard de l'école…
 	Notes      string
+	Adresse    string // l'e-mail du recruteur, pour le suivi des mails (V1.11), ou vide ; une piste a la sienne à part
 	Statut     Statut
 	// EnvoyeeLe : le jour de l'envoi. DernierContact : le jour du dernier message de Piotr (l'envoi, puis
 	// chaque relance) ; la prochaine relance se compte à partir de lui.
@@ -131,7 +133,13 @@ const (
 	maxCourt = 200
 	maxLien  = 2000
 	maxNotes = 10_000
+
+	maxAdresse = 254 // RFC 5321
 )
+
+// motifAdresse : une seule adresse, en minuscules et sans accent. Stricte exprès : elle part dans une commande de recherche
+// à Gmail, et une adresse mal formée y ferait échouer la recherche de toutes les autres.
+var motifAdresse = regexp.MustCompile(`^[a-z0-9._%+'-]+@([a-z0-9-]+\.)+[a-z][a-z0-9-]+$`)
 
 // Valider vérifie les champs et la cohérence des dates. Toute écriture en base passe par elle.
 func (c Candidature) Valider() error {
@@ -154,6 +162,9 @@ func (c Candidature) Valider() error {
 	}
 	if err := validerLien(c.Lien); err != nil {
 		return err
+	}
+	if c.Adresse != "" && (len(c.Adresse) > maxAdresse || !motifAdresse.MatchString(c.Adresse)) {
+		return errors.New("adresse e-mail invalide : il en faut une seule, comme recrutement@exemple.fr")
 	}
 	if utf8.RuneCountInString(c.Notes) > maxNotes {
 		return fmt.Errorf("notes trop longues (%d caractères au plus)", maxNotes)

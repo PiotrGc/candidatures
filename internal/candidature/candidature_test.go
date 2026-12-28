@@ -121,6 +121,11 @@ func TestValider(t *testing.T) {
 		"lien ftp":               func(c *Candidature) { c.Lien = "ftp://exemple.fr" },
 		"lien sans hôte":         func(c *Candidature) { c.Lien = "https://" },
 		"lien trop long":         func(c *Candidature) { c.Lien = "https://exemple.fr/" + strings.Repeat("a", 2000) },
+		"deux adresses":          func(c *Candidature) { c.Adresse = "rh@lumen.fr, x@lumen.fr" },
+		"adresse sans domaine":   func(c *Candidature) { c.Adresse = "rh@lumen" },
+		"adresse accentuée":      func(c *Candidature) { c.Adresse = "hélène@lumen.fr" },
+		"adresse en majuscules":  func(c *Candidature) { c.Adresse = "RH@lumen.fr" },
+		"adresse trop longue":    func(c *Candidature) { c.Adresse = strings.Repeat("a", 250) + "@lumen.fr" },
 		"notes trop longues":     func(c *Candidature) { c.Notes = strings.Repeat("a", 10_001) },
 		"à envoyer mais datée":   func(c *Candidature) { c.EnvoyeeLe = Jour{a: 2026, m: 11, j: 25} },
 		"envoyée sans date":      func(c *Candidature) { c.Statut = Envoyee },
@@ -135,6 +140,13 @@ func TestValider(t *testing.T) {
 		casser(&c)
 		if err := c.Valider(); err == nil {
 			t.Errorf("%s : accepté", nom)
+		}
+	}
+	for _, bonne := range []string{"rh@lumen.fr", "jean-luc.o'brien+stage@jobs.lumen-studio.co.uk"} {
+		n := ok
+		n.Adresse = bonne
+		if err := n.Valider(); err != nil {
+			t.Errorf("adresse %q refusée : %v", bonne, err)
 		}
 	}
 	// Les notes peuvent avoir des retours à la ligne et des tabulations, mais pas d'autre caractère de contrôle.

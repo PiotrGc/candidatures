@@ -1,5 +1,5 @@
 // Le suivi automatique des mails (V1.9). Toutes les 15 minutes, l'app demande à Gmail les mails échangés avec les
-// entreprises des pistes, et en tire :
+// entreprises des pistes, et des candidatures saisies avec une adresse (V1.11), et en tire :
 //   - un mail envoyé à une candidature « à envoyer » : elle passe « envoyée », au vrai jour de l'envoi ;
 //   - un autre mail envoyé, 2 jours plus tard ou plus, sans réponse entre-temps : une relance ;
 //   - un mail reçu, ou une adresse invalide : signalé sur l'accueil et sur la fiche. La relance s'arrête. Le statut ne
@@ -168,8 +168,8 @@ func (a *App) appliquer(etat *etatSuivi, s base.Suivie, envoyes []time.Time, rec
 		cand.ReponseLe = c.Jour{}
 	}
 	if cand.Statut == c.AEnvoyer {
-		// Un mail envoyé avant le jour du brouillon n'est pas cette candidature.
-		i := slices.IndexFunc(envoyes, func(le time.Time) bool { return !c.JourDe(le).Avant(s.BrouillonLe) })
+		// Un mail envoyé avant le jour du brouillon (ou de la saisie) n'est pas cette candidature.
+		i := slices.IndexFunc(envoyes, func(le time.Time) bool { return !c.JourDe(le).Avant(s.Depuis) })
 		if i < 0 {
 			return nil // un mail reçu avant l'envoi n'a pas de rapport (une lettre d'information, par exemple)
 		}

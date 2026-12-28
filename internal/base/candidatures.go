@@ -16,6 +16,9 @@ import (
 // ErrIntrouvable : aucune candidature avec cet identifiant.
 var ErrIntrouvable = errors.New("candidature introuvable")
 
+// ErrAdressePrise : deux candidatures avec la même adresse. Un mail envoyé les ferait passer toutes les deux « envoyée ».
+var ErrAdressePrise = errors.New("cette adresse est déjà celle d'une autre candidature : laisse-la vide ici")
+
 // Passage : une ligne de l'historique. Le type vit dans internal/candidature depuis la V0.1 (Annuler en a
 // besoin) ; ce nom reste pour ne pas changer le code qui l'utilise.
 type Passage = c.Passage
@@ -27,7 +30,7 @@ type requeteur interface {
 }
 
 // La dernière colonne (V1.9) : le jour du dernier mail reçu, s'il n'a pas été marqué « vu ».
-const colonnes = `id, entreprise, poste, type, lien, lieu, source, notes, statut, envoyee_le, dernier_contact_le,
+const colonnes = `id, entreprise, poste, type, lien, lieu, source, notes, adresse, statut, envoyee_le, dernier_contact_le,
 	(SELECT jour FROM courriers WHERE candidature_id = candidatures.id AND sorte <> 'vu')`
 
 // horodatage : l'instant présent en UTC, au format RFC 3339, pour cree_le et modifie_le.
@@ -50,9 +53,15 @@ func (b *Base) creer(cand c.Candidature, p *Piste) (int64, error) {
 		return 0, err
 	}
 	defer tx.Rollback() // sans effet après un Commit réussi
-	res, err := tx.Exec(`INSERT INTO candidatures (entreprise, poste, type, lien, lieu, source, notes, statut,
-		envoyee_le, dernier_contact_le, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		cand.Entreprise, cand.Poste, string(cand.Type), cand.Lien, cand.Lieu, cand.Source, cand.Notes,
+	if err := adresseLibre(tx, cand.Adresse, 0); err != nil {
+		return 0, err
+	}
+	if p != nil && adresseLibre(tx, p.Adresse, 0) != nil {
+		return 0, ErrDoublon
+	}
+	res, err := tx.Exec(`INSERT INTO candidatures (entreprise, poste, type, lien, lieu, source, notes, adresse, statut,
+		envoyee_le, dernier_contact_le, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		cand.Entreprise, cand.Poste, string(cand.Type), cand.Lien, cand.Lieu, cand.Source, cand.Notes, cand.Adresse,
 		string(cand.Statut), jourSQL(cand.EnvoyeeLe), jourSQL(cand.DernierContact), maintenant, maintenant)
 	if err != nil {
 		return 0, err
@@ -79,6 +88,21 @@ func (b *Base) creer(cand c.Candidature, p *Piste) (int64, error) {
 		}
 	}
 	return id, tx.Commit()
+}
+
+// adresseLibre rend ErrAdressePrise si une AUTRE candidature que id (0 : une nouvelle) a déjà cette adresse, saisie ou
+// trouvée par la recherche.
+func adresseLibre(q requeteur, adresse string, id int64) error {
+	if adresse == "" {
+		return nil
+	}
+	var prise bool
+	err := q.QueryRow(`SELECT EXISTS (SELECT 1 FROM candidatures WHERE adresse = ?1 COLLATE NOCASE AND id <> ?2)
+		OR EXISTS (SELECT 1 FROM pistes WHERE adresse = ?1 COLLATE NOCASE AND candidature_id <> ?2)`, adresse, id).Scan(&prise)
+	if err == nil && prise {
+		return ErrAdressePrise
+	}
+	return err
 }
 
 // Obtenir rend la candidature id, ou ErrIntrouvable.
@@ -204,7 +228,7 @@ func texteOuNULL(s string) any {
 }
 
 // Modifier remplace les champs écrits à la main de la candidature id (entreprise, poste, type, lien, lieu,
-// source, notes) par ceux de saisie. Le statut et les dates ne bougent pas (voir candidature.Modifiee), et
+// source, notes, adresse) par ceux de saisie. Le statut et les dates ne bougent pas (voir candidature.Modifiee), et
 // l'historique non plus. Lire, valider, écrire : une seule transaction. Rend la candidature mise à jour.
 func (b *Base) Modifier(id int64, saisie c.Candidature) (c.Candidature, error) {
 	tx, err := b.db.Begin()
@@ -220,9 +244,12 @@ func (b *Base) Modifier(id int64, saisie c.Candidature) (c.Candidature, error) {
 	if err := apres.Valider(); err != nil {
 		return c.Candidature{}, err
 	}
+	if err := adresseLibre(tx, apres.Adresse, id); err != nil {
+		return c.Candidature{}, err
+	}
 	if _, err := tx.Exec(`UPDATE candidatures SET entreprise = ?, poste = ?, type = ?, lien = ?, lieu = ?, source = ?,
-		notes = ?, modifie_le = ? WHERE id = ?`, apres.Entreprise, apres.Poste, string(apres.Type), apres.Lien,
-		apres.Lieu, apres.Source, apres.Notes, b.horodatage(), id); err != nil {
+		notes = ?, adresse = ?, modifie_le = ? WHERE id = ?`, apres.Entreprise, apres.Poste, string(apres.Type), apres.Lien,
+		apres.Lieu, apres.Source, apres.Notes, apres.Adresse, b.horodatage(), id); err != nil {
 		return c.Candidature{}, err
 	}
 	return apres, tx.Commit()
@@ -263,7 +290,7 @@ func (b *Base) AnnulerDernierPassage(id int64) (c.Candidature, error) {
 	}
 	// V1.9 : le suivi des mails ne doit pas refaire ce passage d'après les mêmes envois (courriers.go).
 	if avant.Statut == c.Envoyee || avant.Statut == c.Relancee {
-		if _, err := tx.Exec(`UPDATE pistes SET suivi_apres = ? WHERE candidature_id = ?`, b.Maintenant().UTC().Format(time.RFC3339), id); err != nil {
+		if _, err := tx.Exec(`UPDATE candidatures SET suivi_apres = ? WHERE id = ?`, b.Maintenant().UTC().Format(time.RFC3339), id); err != nil {
 			return c.Candidature{}, err
 		}
 	}
@@ -310,7 +337,7 @@ func scanner(s scanneur) (c.Candidature, error) {
 	var typ, statut string
 	var envoyee, contact, reponse sql.NullString
 	if err := s.Scan(&cand.ID, &cand.Entreprise, &cand.Poste, &typ, &cand.Lien, &cand.Lieu, &cand.Source,
-		&cand.Notes, &statut, &envoyee, &contact, &reponse); err != nil {
+		&cand.Notes, &cand.Adresse, &statut, &envoyee, &contact, &reponse); err != nil {
 		return cand, err
 	}
 	var err error

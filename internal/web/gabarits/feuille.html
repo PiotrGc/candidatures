@@ -29,6 +29,10 @@
       <label class="champ"><span>Source</span>
         <input name="source" value="{{.Valeurs.Source}}" maxlength="200" list="sources" autocomplete="off"></label>
     </div>
+    {{if not .Piste}}
+    <label class="champ"><span>E-mail du recruteur (pour suivre les mails)</span>
+      <input name="adresse" type="email" value="{{.Valeurs.Adresse}}" maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    {{end}}
     <datalist id="sources">
       <option value="LinkedIn"></option><option value="Indeed"></option><option value="Welcome to the Jungle"></option>
       <option value="Jobboard de l'école"></option><option value="La Bonne Alternance"></option><option value="Candidature spontanée"></option>

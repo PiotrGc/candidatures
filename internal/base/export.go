@@ -19,11 +19,11 @@ import (
 )
 
 // FormatExport et VersionExport : la signature d'un export. Une restauration refuse tout autre fichier.
-// La version change quand le format change : 2 depuis la V1.1 (les pistes). Une restauration accepte aussi
-// la version 1, qui n'a pas de pistes.
+// La version change quand le format change : 2 depuis la V1.1 (les pistes), 3 depuis la V1.11 (l'adresse d'une
+// candidature). Une restauration accepte aussi les versions 1, qui n'a pas de pistes, et 2.
 const (
 	FormatExport  = "candidatures"
-	VersionExport = 2
+	VersionExport = 3
 )
 
 // Export : toutes les données. Un *string vaut null en JSON quand la colonne est NULL en base.
@@ -56,6 +56,7 @@ type LigneCandidature struct {
 	Lieu             string  `json:"lieu"`
 	Source           string  `json:"source"`
 	Notes            string  `json:"notes"`
+	Adresse          string  `json:"adresse,omitempty"` // V1.11 (version 3)
 	Statut           string  `json:"statut"`
 	EnvoyeeLe        *string `json:"envoyee_le"`
 	DernierContactLe *string `json:"dernier_contact_le"`
@@ -96,10 +97,10 @@ func (b *Base) Exporter() (Export, error) {
 		return e, err
 	}
 	defer tx.Rollback() // une lecture seule : rien à valider
-	err = lireLignes(tx, `SELECT id, entreprise, poste, type, lien, lieu, source, notes, statut, envoyee_le,
+	err = lireLignes(tx, `SELECT id, entreprise, poste, type, lien, lieu, source, notes, adresse, statut, envoyee_le,
 		dernier_contact_le, cree_le, modifie_le FROM candidatures ORDER BY id`, func(s scanneur) error {
 		var l LigneCandidature
-		err := s.Scan(&l.ID, &l.Entreprise, &l.Poste, &l.Type, &l.Lien, &l.Lieu, &l.Source, &l.Notes, &l.Statut,
+		err := s.Scan(&l.ID, &l.Entreprise, &l.Poste, &l.Type, &l.Lien, &l.Lieu, &l.Source, &l.Notes, &l.Adresse, &l.Statut,
 			&l.EnvoyeeLe, &l.DernierContactLe, &l.CreeLe, &l.ModifieLe)
 		e.Candidatures = append(e.Candidatures, l)
 		return err
@@ -154,7 +155,7 @@ func lireLignes(tx *sql.Tx, requete string, lire func(scanneur) error) error {
 
 // Les refus d'une restauration.
 var (
-	ErrPasUnExport = errors.New("ce fichier n'est pas un export de l'app Candidatures (version 1 ou 2)")
+	ErrPasUnExport = errors.New("ce fichier n'est pas un export de l'app Candidatures (version 1 à 3)")
 	ErrBaseNonVide = errors.New("l'app contient déjà des candidatures : une restauration ne se fait que dans une app vide")
 )
 
@@ -191,8 +192,8 @@ func (b *Base) Restaurer(e Export, fichierPresent func(fichier string) bool) (ca
 			return 0, nil, fmt.Errorf("candidature n°%d : %w", l.ID, err)
 		}
 		if _, err := tx.Exec(`INSERT INTO candidatures (id, entreprise, poste, type, lien, lieu, source, notes,
-			statut, envoyee_le, dernier_contact_le, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			l.ID, l.Entreprise, l.Poste, l.Type, l.Lien, l.Lieu, l.Source, l.Notes, l.Statut, l.EnvoyeeLe,
+			adresse, statut, envoyee_le, dernier_contact_le, cree_le, modifie_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			l.ID, l.Entreprise, l.Poste, l.Type, l.Lien, l.Lieu, l.Source, l.Notes, l.Adresse, l.Statut, l.EnvoyeeLe,
 			l.DernierContactLe, l.CreeLe, l.ModifieLe); err != nil {
 			return 0, nil, fmt.Errorf("candidature n°%d : %w", l.ID, err)
 		}

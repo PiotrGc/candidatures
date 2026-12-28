@@ -72,6 +72,7 @@
       <div><dt>Offre</dt><dd>{{if .Lien}}<a href="{{.Lien}}" target="_blank" rel="noopener noreferrer">{{.LienCourt}}<span class="cache"> (nouvel onglet)</span></a>{{else}}—{{end}}</dd></div>
       <div><dt>Lieu</dt><dd>{{or .Lieu "—"}}</dd></div>
       <div><dt>Source</dt><dd>{{or .Source "—"}}</dd></div>
+      {{if .Adresse}}<div><dt>E-mail</dt><dd>{{.Adresse}}</dd></div>{{end}}
       <div><dt>Envoyée le</dt><dd>{{.EnvoyeeLe}}</dd></div>
       <div><dt>Dernier contact</dt><dd>{{.DernierContact}}</dd></div>
       <div><dt>Relance prévue</dt><dd>{{.RelanceLe}}</dd></div>

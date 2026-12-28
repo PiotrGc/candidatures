@@ -59,6 +59,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 
 - [x] **V1.9** : le suivi automatique des mails : l'app voit dans Gmail, en lecture seule, les candidatures envoyées, les relances, les réponses et les adresses invalides ; et le lien « Recharger » des brouillons, qui recharge vraiment (déployée dans le homelab le 25/12/2026)
 - [ ] **V1.10** : le texte d'une réponse s'affiche sur la fiche, lu dans Gmail à l'ouverture et jamais gardé, avec trois boutons : « Oui, un entretien », « Non », « Relance »
+- [ ] **V1.11** : le suivi des mails voit aussi les candidatures saisies à la main, avec un champ « E-mail du recruteur »
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
@@ -161,7 +162,7 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 
 | Ce que Gmail contient | Ce que l'app fait |
 |---|---|
-| un mail envoyé à l'adresse de la piste, le jour du brouillon ou après | la candidature passe « envoyée », au vrai jour de l'envoi |
+| un mail envoyé à l'adresse de la piste, le jour du brouillon ou après (saisie à la main : à son adresse, le jour de la saisie ou après) | la candidature passe « envoyée », au vrai jour de l'envoi |
 | un autre envoi, 2 jours plus tard ou plus, sans réponse entre-temps | une relance, à son vrai jour |
 | un mail reçu de cette adresse ou de son domaine | « Réponses à lire » sur l'accueil, l'expéditeur et l'objet sur la fiche ; la relance s'arrête |
 | un avis de non-distribution | « Adresse invalide » sur la fiche ; la relance s'arrête, jusqu'à un nouvel envoi |
@@ -200,7 +201,7 @@ Le même site, installable (une « PWA », Progressive Web App) : pas de second 
 
 ## Limites connues
 - **Le texte d'une réponse est affiché sans mise en page ni images ni pièces jointes** (V1.10) : pour un lien ou un document, ouvrir le mail dans Gmail. Un mail supprimé de Gmail ne s'affiche plus.
-- **Le suivi des mails ne voit pas tout** (V1.9) : seules les pistes ont une adresse, donc une candidature saisie à la main n'est pas suivie ; une réponse envoyée depuis un autre domaine (un cabinet, un logiciel de recrutement) n'est pas vue, ni un mail de plus de 120 jours. Une lettre d'information de l'entreprise passe, elle, pour une réponse : « Relance » la fait taire.
+- **Le suivi des mails ne voit pas tout** (V1.9) : une candidature saisie à la main n'est suivie que si elle a une adresse e-mail (V1.11), et une adresse ne sert qu'à une candidature ; une réponse envoyée depuis un autre domaine (un cabinet, un logiciel de recrutement) n'est pas vue, ni un mail de plus de 120 jours. Une lettre d'information de l'entreprise passe, elle, pour une réponse : « Relance » la fait taire.
 - **Une restauration depuis l'export JSON oublie les « Relance » et les « Annuler »** du suivi : il les signalera de nouveau. La sauvegarde du homelab, elle, garde tout.
 - **L'app installée n'a été testée que dans Chromium.** Les tests automatiques ne peuvent pas ouvrir de session dans WebKit, le moteur de Safari (voir `e2e/playwright.config.js`).
 - **450 brouillons par jour depuis ma boîte personnelle** : l'app ne fait que les ranger, mais en envoyer des centaines par jour peut faire prendre ma boîte pour un spammeur par Google. C'est moi qui règle le plafond, et moi qui envoie.
