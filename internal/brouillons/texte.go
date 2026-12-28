@@ -61,7 +61,7 @@ func LireTexte(ctx context.Context, c Compte, de string, le time.Time) (texte st
 	}
 	for _, uid := range uids {
 		trouve := false
-		err := b.s.lireEntetes(uid, "FROM", func(arrivee time.Time, h mail.Header) {
+		err := b.s.lireEntetes(uid, "FROM", func(arrivee time.Time, _ string, h mail.Header) {
 			as := adressesDe(h, "From")
 			trouve = len(as) > 0 && strings.EqualFold(as[0], de) && arrivee.Equal(le)
 		})
@@ -72,7 +72,7 @@ func LireTexte(ctx context.Context, c Compte, de string, le time.Time) (texte st
 			continue // un autre mail de la même personne : son texte n'est pas demandé
 		}
 		var brut []byte
-		err = b.s.fetch(uid, fmt.Sprintf("BODY.PEEK[]<0.%d>", debutDuMail), func(_ time.Time, contenu []byte) { brut = contenu })
+		err = b.s.fetch(uid, fmt.Sprintf("BODY.PEEK[]<0.%d>", debutDuMail), func(_ time.Time, _ string, contenu []byte) { brut = contenu })
 		if err != nil {
 			return "", err
 		}

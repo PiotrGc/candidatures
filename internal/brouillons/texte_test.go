@@ -13,7 +13,7 @@ import (
 )
 
 // demandeCorps : la seule façon permise de demander un corps : sans marquer le mail comme lu, et pas en entier.
-var demandeCorps = regexp.MustCompile(`^FETCH ([0-9]+) \(INTERNALDATE BODY\.PEEK\[\]<0\.262144>\)$`)
+var demandeCorps = regexp.MustCompile(`^FETCH ([0-9]+) \(INTERNALDATE X-GM-THRID BODY\.PEEK\[\]<0\.262144>\)$`)
 
 func TestLireTexte(t *testing.T) {
 	nouveau := func() *fauxIMAP {

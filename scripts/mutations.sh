@@ -336,6 +336,15 @@ muter "candidature sans adresse demandée" internal/base/courriers.go "coalesce(
 muter "plusieurs adresses acceptées" internal/candidature/candidature.go '!motifAdresse.MatchString(c.Adresse)' 'false' ./internal/candidature/
 muter "adresse redemandée pour une piste" internal/web/pages.go 'fe.Piste = aPiste' 'fe.Piste = false' $M
 
+# ---------- V1.12 : une réponse venue d'un autre domaine ----------
+F=internal/brouillons/suivi.go
+muter "conversation pas cherchée" $F 'criteres = append(criteres, "X-GM-THRID "+fil)' '_ = fil' ./internal/brouillons/
+muter "conversation cherchée mais pas comptée" $F '					slices.Contains(fils[a], fil) {' '					false {' ./internal/brouillons/
+muter "tout mail lu est une réponse" $F '					slices.Contains(fils[a], fil) {' '					true {' ./internal/brouillons/
+muter "conversation d'un autre envoi" $F 'fils[a] = append(fils[a], fil)' 'fils[lot[0]] = append(fils[lot[0]], fil)' ./internal/brouillons/
+muter "retard de Gmail pris pour une réponse" $F ' || strings.EqualFold(de[0], avisGmail) {' ' {' ./internal/brouillons/
+muter "logiciel de recrutement pris pour une entreprise" $F '"smartrecruiters.com": true, ' '' ./internal/brouillons/
+
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"
 avant=$problemes

@@ -3,8 +3,8 @@
 // boîte mail ». Ce que ce code a le droit de faire tient en trois règles :
 //   - lecture seule : les dossiers sont ouverts par EXAMINE (jamais SELECT), les en-têtes lus par BODY.PEEK, qui ne
 //     marque pas un mail comme lu ;
-//   - seulement les entreprises suivies : c'est Gmail qui cherche, par adresse ou par domaine. L'app ne reçoit rien des
-//     autres mails. Une exception : des avis de non-distribution, elle lit l'adresse en échec, la date et l'objet ;
+//   - seulement les entreprises suivies : c'est Gmail qui cherche, par adresse, par domaine, ou dans la conversation d'un
+//     mail envoyé à l'une d'elles (V1.12). L'app ne reçoit rien des autres mails. Une exception : des avis de non-distribution, elle lit l'adresse en échec, la date et l'objet ;
 //   - jamais le texte d'un mail : seulement expéditeur, destinataires, objet, date, et « réponse automatique ». Le texte
 //     d'une réponse ne se lit que quand Piotr ouvre la fiche (V1.10, texte.go).
 //
@@ -56,7 +56,13 @@ var fournisseurs = map[string]bool{"gmail.com": true, "googlemail.com": true, "o
 	"hotmail.com": true, "hotmail.fr": true, "live.com": true, "live.fr": true, "msn.com": true, "yahoo.com": true, "yahoo.fr": true,
 	"orange.fr": true, "wanadoo.fr": true, "free.fr": true, "sfr.fr": true, "neuf.fr": true, "bbox.fr": true, "numericable.fr": true,
 	"laposte.net": true, "icloud.com": true, "me.com": true, "gmx.fr": true, "gmx.com": true, "aol.com": true,
-	"proton.me": true, "protonmail.com": true, "ovh.net": true}
+	"proton.me": true, "protonmail.com": true, "ovh.net": true,
+	// V1.12 : les logiciels et les sites de recrutement, partagés par des milliers d'entreprises.
+	// shortcut: les plus courants ; en ajouter un si une réponse apparaît sur la fiche d'une autre entreprise.
+	"smartrecruiters.com": true, "teamtailor-mail.com": true, "welcomekit.co": true, "welcometothejungle.com": true,
+	"greenhouse.io": true, "greenhouse-mail.io": true, "lever.co": true, "hire.lever.co": true, "workable.com": true,
+	"workablemail.com": true, "recruitee.com": true, "flatchr.io": true, "taleez.com": true, "indeed.com": true,
+	"indeedemail.com": true, "linkedin.com": true, "hellowork.com": true}
 
 // domainePropre rend le domaine d'une adresse, ou « » s'il est partagé.
 func domainePropre(adresse string) string {
@@ -88,7 +94,8 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 		return r, errors.New(`aucun dossier de messages envoyés (\Sent) sur ce compte`)
 	}
 
-	// 1. Les envois.
+	// 1. Les envois, et la conversation de chacun.
+	fils := map[string][]string{}
 	if err := b.s.examiner(envoyes); err != nil {
 		return r, err
 	}
@@ -97,11 +104,14 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 		for i, a := range lot {
 			criteres[i] = "TO " + chaine(a)
 		}
-		err := b.s.chercher(criteres, depuis, "TO CC BCC", func(le time.Time, h mail.Header) {
+		err := b.s.chercher(criteres, depuis, "TO CC BCC", func(le time.Time, fil string, h mail.Header) {
 			for _, a := range lot {
 				if slices.ContainsFunc(append(adressesDe(h, "To"), append(adressesDe(h, "Cc"), adressesDe(h, "Bcc")...)...),
 					func(d string) bool { return strings.EqualFold(d, a) }) {
 					r.Envoyes[a] = append(r.Envoyes[a], le)
+					if fil != "" && !slices.Contains(fils[a], fil) {
+						fils[a] = append(fils[a], fil)
+					}
 				}
 			}
 		})
@@ -110,29 +120,35 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 		}
 	}
 
-	// 2. Les réponses : de l'adresse écrite, ou de quelqu'un d'autre dans l'entreprise.
+	// 2. Les réponses : de l'adresse écrite, de quelqu'un d'autre dans l'entreprise, ou d'ailleurs (un cabinet, un logiciel
+	// de recrutement) dans la même conversation.
 	if err := b.s.examiner(dossierRecus(dossiers)); err != nil {
 		return r, err
 	}
 	for lot := range slices.Chunk(adresses, parRecherche) {
-		criteres := make([]string, len(lot))
-		for i, a := range lot {
-			criteres[i] = "FROM " + chaine(a)
+		var criteres []string
+		for _, a := range lot {
 			if d := domainePropre(a); d != "" {
-				criteres[i] = "FROM " + chaine("@"+d)
+				criteres = append(criteres, "FROM "+chaine("@"+d))
+			} else {
+				criteres = append(criteres, "FROM "+chaine(a))
+			}
+			for _, fil := range fils[a] {
+				criteres = append(criteres, "X-GM-THRID "+fil)
 			}
 		}
-		err := b.s.chercher(criteres, depuis, "FROM SUBJECT AUTO-SUBMITTED", func(le time.Time, h mail.Header) {
+		err := b.s.chercher(criteres, depuis, "FROM SUBJECT AUTO-SUBMITTED", func(le time.Time, fil string, h mail.Header) {
 			// RFC 3834 : un accusé de réception automatique le dit. Ce n'est pas une réponse.
 			if auto := strings.ToLower(strings.TrimSpace(h.Get("Auto-Submitted"))); auto != "" && auto != "no" {
 				return
 			}
 			de := adressesDe(h, "From")
-			if len(de) == 0 || strings.EqualFold(de[0], c.Adresse) {
-				return
+			if len(de) == 0 || strings.EqualFold(de[0], c.Adresse) || strings.EqualFold(de[0], avisGmail) {
+				return // moi, ou un avis de Gmail rangé dans la conversation : l'étape 3 s'en occupe
 			}
 			for _, a := range lot {
-				if strings.EqualFold(de[0], a) || domainePropre(a) != "" && domainePropre(a) == domainePropre(de[0]) {
+				if strings.EqualFold(de[0], a) || domainePropre(a) != "" && domainePropre(a) == domainePropre(de[0]) ||
+					slices.Contains(fils[a], fil) {
 					r.Recus[a] = append(r.Recus[a], Recu{Le: le, De: propre(de[0], 254), Objet: objetLisible(h)})
 				}
 			}
@@ -143,7 +159,7 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 	}
 
 	// 3. Les adresses invalides : Gmail les nomme dans un en-tête de son avis de non-distribution.
-	err = b.s.chercher([]string{"FROM " + chaine(avisGmail)}, depuis, "FROM X-FAILED-RECIPIENTS SUBJECT", func(le time.Time, h mail.Header) {
+	err = b.s.chercher([]string{"FROM " + chaine(avisGmail)}, depuis, "FROM X-FAILED-RECIPIENTS SUBJECT", func(le time.Time, _ string, h mail.Header) {
 		if de := adressesDe(h, "From"); len(de) != 1 || !strings.EqualFold(de[0], avisGmail) {
 			return
 		}
@@ -245,9 +261,9 @@ func (s *session) examiner(dossier string) error {
 	return err
 }
 
-// chercher trouve les mails qui passent AU MOINS UN des critères depuis ce jour, et passe à voir leur date d'arrivée et
-// les en-têtes demandés, rien d'autre.
-func (s *session) chercher(criteres []string, depuis time.Time, entetes string, voir func(time.Time, mail.Header)) error {
+// chercher trouve les mails qui passent AU MOINS UN des critères depuis ce jour, et passe à voir leur date d'arrivée, le
+// numéro de leur conversation et les en-têtes demandés, rien d'autre.
+func (s *session) chercher(criteres []string, depuis time.Time, entetes string, voir func(time.Time, string, mail.Header)) error {
 	uids, err := s.uids(criteres, depuis)
 	if err != nil {
 		return err
@@ -285,24 +301,26 @@ func (s *session) uids(criteres []string, depuis time.Time) ([]string, error) {
 var (
 	dateArrivee = regexp.MustCompile(`INTERNALDATE "([^"]{1,40})"`)
 	litteral    = regexp.MustCompile(`\{([0-9]{1,9})\}$`)
+	// filGmail : le numéro de conversation, une extension d'IMAP propre à Gmail (developers.google.com, « IMAP Extensions »).
+	filGmail = regexp.MustCompile(`X-GM-THRID ([0-9]{1,20})`)
 )
 
-// lireEntetes passe à voir la date d'arrivée et les en-têtes demandés de ces mails.
-func (s *session) lireEntetes(uids, entetes string, voir func(time.Time, mail.Header)) error {
-	return s.fetch(uids, "BODY.PEEK[HEADER.FIELDS ("+entetes+")]", func(le time.Time, contenu []byte) {
+// lireEntetes passe à voir la date d'arrivée, la conversation et les en-têtes demandés de ces mails.
+func (s *session) lireEntetes(uids, entetes string, voir func(time.Time, string, mail.Header)) error {
+	return s.fetch(uids, "BODY.PEEK[HEADER.FIELDS ("+entetes+")]", func(le time.Time, fil string, contenu []byte) {
 		// La ligne vide de fin d'en-têtes est ajoutée au cas où aucun en-tête demandé n'existe.
 		if m, err := mail.ReadMessage(bytes.NewReader(append(contenu, "\r\n\r\n"...))); err == nil {
-			voir(le, m.Header)
+			voir(le, fil, m.Header)
 		}
 	})
 }
 
-// fetch : UID FETCH d'un morceau de ces mails, et leur date d'arrivée. Chaque réponse contient un « littéral » : la ligne
+// fetch : UID FETCH d'un morceau de ces mails, leur date d'arrivée et leur conversation. Chaque réponse contient un « littéral » : la ligne
 // finit par {taille}, puis viennent autant d'octets, puis la fin de la ligne. La date peut être avant ou après.
-func (s *session) fetch(uids, morceau string, voir func(time.Time, []byte)) error {
+func (s *session) fetch(uids, morceau string, voir func(time.Time, string, []byte)) error {
 	s.n++
 	tag := fmt.Sprintf("A%03d", s.n)
-	if _, err := fmt.Fprintf(s.w, "%s UID FETCH %s (INTERNALDATE %s)\r\n", tag, uids, morceau); err != nil {
+	if _, err := fmt.Fprintf(s.w, "%s UID FETCH %s (INTERNALDATE X-GM-THRID %s)\r\n", tag, uids, morceau); err != nil {
 		return err
 	}
 	for {
@@ -341,6 +359,10 @@ func (s *session) fetch(uids, morceau string, voir func(time.Time, []byte)) erro
 		if err != nil {
 			continue
 		}
-		voir(le, contenu)
+		fil := ""
+		if m := filGmail.FindStringSubmatch(ligne); m != nil {
+			fil = m[1]
+		}
+		voir(le, fil, contenu)
 	}
 }

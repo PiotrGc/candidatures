@@ -60,6 +60,7 @@ Une app web à moi, hébergée dans mon [homelab](https://github.com/PiotrGc/hom
 - [x] **V1.9** : le suivi automatique des mails : l'app voit dans Gmail, en lecture seule, les candidatures envoyées, les relances, les réponses et les adresses invalides ; et le lien « Recharger » des brouillons, qui recharge vraiment (déployée dans le homelab le 25/12/2026)
 - [ ] **V1.10** : le texte d'une réponse s'affiche sur la fiche, lu dans Gmail à l'ouverture et jamais gardé, avec trois boutons : « Oui, un entretien », « Non », « Relance »
 - [ ] **V1.11** : le suivi des mails voit aussi les candidatures saisies à la main, avec un champ « E-mail du recruteur »
+- [ ] **V1.12** : une réponse envoyée depuis un autre domaine (un cabinet, un logiciel de recrutement) est reconnue, si elle est dans la même conversation Gmail
 
 ## Lancer l'app en local
 Le mot de passe se lit dans un fichier (en production, un secret Docker). 12 caractères au moins :
@@ -164,12 +165,12 @@ La sauvegarde (`scripts/sauvegarder.sh` du homelab) ne l'arrête pas : l'app éc
 |---|---|
 | un mail envoyé à l'adresse de la piste, le jour du brouillon ou après (saisie à la main : à son adresse, le jour de la saisie ou après) | la candidature passe « envoyée », au vrai jour de l'envoi |
 | un autre envoi, 2 jours plus tard ou plus, sans réponse entre-temps | une relance, à son vrai jour |
-| un mail reçu de cette adresse ou de son domaine | « Réponses à lire » sur l'accueil, l'expéditeur et l'objet sur la fiche ; la relance s'arrête |
+| un mail reçu de cette adresse, de son domaine, ou de quelqu’un d’autre dans la même conversation (V1.12) | « Réponses à lire » sur l'accueil, l'expéditeur et l'objet sur la fiche ; la relance s'arrête |
 | un avis de non-distribution | « Adresse invalide » sur la fiche ; la relance s'arrête, jusqu'à un nouvel envoi |
 
 - **Le statut ne va jamais plus loin tout seul** : je lis le mail et je choisis « Entretien » ou « Refus ». « Relance » veut dire que le mail ne décide rien : la relance à J+10 reprend. Et « Annuler » tient : le suivi ne refait pas ce que j'annule.
 - **Lecture seule** : les dossiers sont ouverts par `EXAMINE`, les en-têtes lus par `BODY.PEEK` (un mail non lu le reste). Un test vérifie qu'aucune autre commande ne part.
-- **Le moins possible** : Gmail cherche lui-même, par adresse ou par domaine, et seulement pour les candidatures qui attendent quelque chose. L'app reçoit l'expéditeur, le destinataire, la date, l'objet et la marque « réponse automatique », **pas le texte**. Elle garde en base le dernier mail reçu par candidature. Le journal ne contient ni adresse ni objet.
+- **Le moins possible** : Gmail cherche lui-même, par adresse, par domaine ou par conversation (`X-GM-THRID`), et seulement pour les candidatures qui attendent quelque chose. L'app reçoit l'expéditeur, le destinataire, la date, l'objet et la marque « réponse automatique », **pas le texte**. Elle garde en base le dernier mail reçu par candidature. Le journal ne contient ni adresse ni objet.
 - **Le texte d'une réponse** (V1.10, mon choix du 25/12/2026) : lu seulement quand j'ouvre la fiche, pour ce seul mail, retrouvé par son expéditeur et son instant d'arrivée. Il n'est gardé nulle part (ni base, ni sauvegarde, ni journal) et le mail reste « non lu » dans Gmail. Si Gmail ne répond pas en 10 secondes, la fiche s'affiche sans lui, avec les mêmes boutons.
 
 ## L'API de vigie (V1.5)
@@ -201,7 +202,7 @@ Le même site, installable (une « PWA », Progressive Web App) : pas de second 
 
 ## Limites connues
 - **Le texte d'une réponse est affiché sans mise en page ni images ni pièces jointes** (V1.10) : pour un lien ou un document, ouvrir le mail dans Gmail. Un mail supprimé de Gmail ne s'affiche plus.
-- **Le suivi des mails ne voit pas tout** (V1.9) : une candidature saisie à la main n'est suivie que si elle a une adresse e-mail (V1.11), et une adresse ne sert qu'à une candidature ; une réponse envoyée depuis un autre domaine (un cabinet, un logiciel de recrutement) n'est pas vue, ni un mail de plus de 120 jours. Une lettre d'information de l'entreprise passe, elle, pour une réponse : « Relance » la fait taire.
+- **Le suivi des mails ne voit pas tout** (V1.9) : une candidature saisie à la main n'est suivie que si elle a une adresse e-mail (V1.11), et une adresse ne sert qu'à une candidature ; une réponse envoyée depuis un autre domaine n'est vue que si Gmail la range dans la même conversation (V1.12), donc pas un mail neuf d'un cabinet, ni un mail de plus de 120 jours. Une lettre d'information de l'entreprise passe, elle, pour une réponse, comme le mail d'un ami à qui j'ai transféré ma candidature : « Relance » les fait taire.
 - **Une restauration depuis l'export JSON oublie les « Relance » et les « Annuler »** du suivi : il les signalera de nouveau. La sauvegarde du homelab, elle, garde tout.
 - **L'app installée n'a été testée que dans Chromium.** Les tests automatiques ne peuvent pas ouvrir de session dans WebKit, le moteur de Safari (voir `e2e/playwright.config.js`).
 - **450 brouillons par jour depuis ma boîte personnelle** : l'app ne fait que les ranger, mais en envoyer des centaines par jour peut faire prendre ma boîte pour un spammeur par Google. C'est moi qui règle le plafond, et moi qui envoie.

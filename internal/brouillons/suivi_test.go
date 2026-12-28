@@ -5,6 +5,7 @@ package brouillons
 import (
 	"context"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net/mail"
 	"regexp"
@@ -20,9 +21,31 @@ import (
 type fauxMail struct{ le, entetes, corps string }
 
 var (
-	critere  = regexp.MustCompile(`(TO|FROM) "([^"]*)"`)
-	demandes = regexp.MustCompile(`^FETCH ([0-9,]+) \(INTERNALDATE BODY\.PEEK\[HEADER\.FIELDS \(([A-Z -]+)\)\]\)$`)
+	critere    = regexp.MustCompile(`(TO|FROM) "([^"]*)"`)
+	critereFil = regexp.MustCompile(`X-GM-THRID ([0-9]+)`)
+	demandes   = regexp.MustCompile(`^FETCH ([0-9,]+) \(INTERNALDATE X-GM-THRID BODY\.PEEK\[HEADER\.FIELDS \(([A-Z -]+)\)\]\)$`)
 )
+
+// fil : le numéro de conversation d'un faux mail, sa ligne « X-Fil: », sinon un numéro à lui.
+func (m fauxMail) fil() string {
+	if _, reste, ok := strings.Cut(m.entetes, "X-Fil: "); ok {
+		numero, _, _ := strings.Cut(reste, "\n")
+		return numero
+	}
+	return fmt.Sprint(crc32.ChecksumIEEE([]byte(m.le + m.entetes)))
+}
+
+// passe dit si un faux mail répond à au moins un des critères.
+func (m fauxMail) passe(args string) bool {
+	for _, cr := range critere.FindAllStringSubmatch(args, -1) {
+		for _, l := range strings.Split(m.entetes, "\n") {
+			if nom, valeur, _ := strings.Cut(l, ":"); strings.EqualFold(nom, cr[1]) && strings.Contains(strings.ToLower(valeur), cr[2]) {
+				return true
+			}
+		}
+	}
+	return slices.ContainsFunc(critereFil.FindAllStringSubmatch(args, -1), func(cr []string) bool { return cr[1] == m.fil() })
+}
 
 // lireBoite répond à UID SEARCH et UID FETCH comme Gmail : un mail par réponse, ses en-têtes dans un littéral.
 func (f *fauxIMAP) lireBoite(c io.Writer, mails []fauxMail, args string) {
@@ -38,9 +61,9 @@ func (f *fauxIMAP) lireBoite(c io.Writer, mails []fauxMail, args string) {
 			garde.WriteString("\r\n")
 			fmt.Fprint(c, "* 99 EXISTS\r\n") // un nouveau mail arrive au milieu : permis par le protocole
 			if i%2 == 0 {
-				fmt.Fprintf(c, "* %d FETCH (UID %d INTERNALDATE %q BODY[HEADER.FIELDS (X)] {%d}\r\n%s)\r\n", n, n, mails[n-1].le, garde.Len(), garde.String())
+				fmt.Fprintf(c, "* %d FETCH (X-GM-THRID %s UID %d INTERNALDATE %q BODY[HEADER.FIELDS (X)] {%d}\r\n%s)\r\n", n, mails[n-1].fil(), n, mails[n-1].le, garde.Len(), garde.String())
 			} else { // la date après le littéral : permis aussi
-				fmt.Fprintf(c, "* %d FETCH (UID %d BODY[HEADER.FIELDS (X)] {%d}\r\n%s INTERNALDATE %q)\r\n", n, n, garde.Len(), garde.String(), mails[n-1].le)
+				fmt.Fprintf(c, "* %d FETCH (UID %d BODY[HEADER.FIELDS (X)] {%d}\r\n%s INTERNALDATE %q X-GM-THRID %s)\r\n", n, n, garde.Len(), garde.String(), mails[n-1].le, mails[n-1].fil())
 			}
 		}
 		return
@@ -53,12 +76,8 @@ func (f *fauxIMAP) lireBoite(c io.Writer, mails []fauxMail, args string) {
 	}
 	trouves := ""
 	for i, m := range mails {
-		for _, cr := range critere.FindAllStringSubmatch(args, -1) {
-			for _, l := range strings.Split(m.entetes, "\n") {
-				if nom, valeur, _ := strings.Cut(l, ":"); strings.EqualFold(nom, cr[1]) && strings.Contains(strings.ToLower(valeur), cr[2]) {
-					trouves += fmt.Sprintf(" %d", i+1)
-				}
-			}
+		if m.passe(args) {
+			trouves += fmt.Sprintf(" %d", i+1)
 		}
 	}
 	fmt.Fprintf(c, "* SEARCH%s\r\n", trouves)
@@ -127,7 +146,8 @@ func TestRelever(t *testing.T) {
 	verifierLectureSeule(t, f, "recrutement@atelier-nord.fr", "@atelier-nord.fr", "rh@lumen.fr", "@lumen.fr", "studio.fictif@gmail.com", avisGmail)
 }
 
-// verifierLectureSeule : rien que des commandes de lecture, et aucune recherche hors des termes permis.
+// verifierLectureSeule : rien que des commandes de lecture, et aucune recherche hors des termes permis, ou hors de la
+// conversation d'un mail envoyé à l'un d'eux.
 func verifierLectureSeule(t *testing.T, f *fauxIMAP, permis ...string) {
 	t.Helper()
 	for _, l := range f.lignes {
@@ -139,7 +159,16 @@ func verifierLectureSeule(t *testing.T, f *fauxIMAP, permis ...string) {
 					t.Errorf("recherche d'une adresse non suivie : %q", cr[2])
 				}
 			}
-			if reste := strings.TrimSpace(strings.ReplaceAll(critere.ReplaceAllString(l, ""), "OR ", "")); reste != "UID SEARCH SINCE 5-Sep-2026" {
+			for _, cr := range critereFil.FindAllStringSubmatch(l, -1) {
+				if !slices.ContainsFunc(f.boites[dossierEnvoyes], func(m fauxMail) bool {
+					return m.fil() == cr[1] && slices.ContainsFunc(permis, func(p string) bool {
+						return strings.Contains(strings.ToLower(m.entetes), " "+p) || strings.Contains(strings.ToLower(m.entetes), "<"+p)
+					})
+				}) {
+					t.Errorf("recherche dans une conversation non suivie : %s", cr[1])
+				}
+			}
+			if reste := strings.TrimSpace(strings.ReplaceAll(critereFil.ReplaceAllString(critere.ReplaceAllString(l, ""), ""), "OR ", "")); reste != "UID SEARCH SINCE 5-Sep-2026" {
 				t.Errorf("critère inattendu : %q", l)
 			}
 		default:
@@ -194,4 +223,38 @@ func TestObjetLisible(t *testing.T) {
 			t.Errorf("objetLisible(%q) = %q", objet, got)
 		}
 	}
+}
+
+// V1.12 : une réponse venue d'un autre domaine est reconnue par sa conversation, et rien d'autre n'est lu ni compté.
+func TestReleverConversation(t *testing.T) {
+	f := nouveauFaux(t)
+	f.boites = map[string][]fauxMail{
+		dossierEnvoyes: {
+			{"01-Dec-2026 10:00:00 +0100", "From: piotr.test@gmail.com\nTo: rh@lumen.fr\nX-Fil: 77", ""},
+			{"02-Dec-2026 10:00:00 +0100", "From: piotr.test@gmail.com\nTo: ami@exemple.fr\nX-Fil: 79", ""},
+			{"03-Dec-2026 10:00:00 +0100", "From: piotr.test@gmail.com\nTo: lumen@smartrecruiters.com\nX-Fil: 80", ""},
+		},
+		"INBOX": {
+			{"04-Dec-2026 10:00:00 +0100", "From: Cabinet <julie@cabinet-orme.fr>\nSubject: Votre candidature\nX-Fil: 77", ""},
+			{"05-Dec-2026 10:00:00 +0100", "From: Cabinet <julie@cabinet-orme.fr>\nSubject: Une autre offre\nX-Fil: 78", ""},
+			{"05-Dec-2026 11:00:00 +0100", "From: ami@exemple.fr\nSubject: Re: samedi\nX-Fil: 79", ""},
+			{"05-Dec-2026 12:00:00 +0100", "From: piotr.test@gmail.com\nSubject: Re: Votre candidature\nX-Fil: 77", ""},
+			{"05-Dec-2026 13:00:00 +0100", "From: mailer-daemon@googlemail.com\nSubject: Delivery Status Notification (Delay)\nX-Fil: 77", ""},
+			{"05-Dec-2026 14:00:00 +0100", "From: cabinet@absent.fr\nSubject: Absent\nAuto-Submitted: auto-replied\nX-Fil: 77", ""},
+			// Le même logiciel de recrutement, pour une autre entreprise.
+			{"06-Dec-2026 10:00:00 +0100", "From: kestrel@smartrecruiters.com\nSubject: Merci\nX-Fil: 81", ""},
+			{"07-Dec-2026 10:00:00 +0100", "From: notif@smartrecruiters.com\nSubject: Lumen vous répond\nX-Fil: 80", ""},
+		},
+	}
+	r, err := releverFaux(t, f, "rh@lumen.fr", "lumen@smartrecruiters.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := r.Recus["rh@lumen.fr"]; len(k) != 1 || k[0].De != "julie@cabinet-orme.fr" || k[0].Objet != "Votre candidature" {
+		t.Errorf("réponse du cabinet : %+v", k)
+	}
+	if k := r.Recus["lumen@smartrecruiters.com"]; len(k) != 1 || k[0].De != "notif@smartrecruiters.com" {
+		t.Errorf("réponse par un logiciel partagé : %+v", k)
+	}
+	verifierLectureSeule(t, f, "rh@lumen.fr", "@lumen.fr", "lumen@smartrecruiters.com", avisGmail)
 }
