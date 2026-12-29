@@ -15,6 +15,7 @@ package brouillons
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -273,28 +274,44 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 		}
 	}
 	slices.SortFunc(recus, func(x, y recu) int { return x.Le.Compare(y.Le) })
-	premier := map[string]time.Time{} // conversation et expéditeur → son premier mail
+	premier := map[string]time.Time{} // conversation et expéditeur (son entreprise, si elle a son domaine) → son premier mail
 	for _, m := range recus {
 		de := strings.ToLower(m.De)
-		cle := m.fil + " " + de
-		if _, ok := premier[cle]; !ok {
-			premier[cle] = m.Le
+		if a, ok := suivies[de]; ok && !domaineDans(de, logiciels) {
+			r.Recus[a] = append(r.Recus[a], m.Recu) // l'adresse exacte
+			continue
 		}
-		a, exacte := suivies[de]
-		if !exacte || domaineDans(de, logiciels) {
-			domaine := domainePropre(de)
-			if len(parDomaine[domaine]) == 0 && (moi[de] || slices.ContainsFunc(destinataires[m.fil], func(e envoi) bool {
-				return e.le.Before(premier[cle]) && suivies[e.a] == "" && (e.a == de || domaine != "" && domaine == domainePropre(e.a))
-			})) {
-				continue // quelqu'un que j'ai ajouté moi-même à la conversation, avant qu'il n'y écrive
+		domaine := domainePropre(de)
+		if moi[de] || len(parDomaine[domaine])+len(fils[m.fil]) == 0 {
+			continue // Gmail cherche large : ce mail n'est à personne
+		}
+		a := attribuer(parDomaine[domaine], fils[m.fil])
+		if a != "" && len(parDomaine[domaine]) == 0 {
+			// Un inconnu. Si j'ai écrit à quelqu'un d'autre dans cette conversation avant son premier mail, c'est cette
+			// personne (un ami, une autre entreprise), ou quelqu'un qui répond pour elle.
+			cle := m.fil + " " + cmp.Or(domaine, de)
+			if _, ok := premier[cle]; !ok {
+				premier[cle] = m.Le
 			}
-			if len(parDomaine[domaine])+len(fils[m.fil]) == 0 {
-				continue // Gmail cherche large : ce mail n'est à personne
-			}
-			if a = attribuer(parDomaine[domaine], fils[m.fil]); a == "" {
-				r.Ambigus++
+			autre := false
+			lui := slices.ContainsFunc(destinataires[m.fil], func(e envoi) bool {
+				d := domainePropre(e.a)
+				if suivies[e.a] != "" || moi[e.a] || d != "" && d == domainePropre(a) || !e.le.Before(premier[cle]) {
+					return false
+				}
+				autre = true
+				return e.a == de || d != "" && d == domaine
+			})
+			if lui {
 				continue
 			}
+			if autre {
+				a = ""
+			}
+		}
+		if a == "" {
+			r.Ambigus++
+			continue
 		}
 		r.Recus[a] = append(r.Recus[a], m.Recu)
 	}

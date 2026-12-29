@@ -342,18 +342,22 @@ muter "conversation pas cherchée" $F '		criteres = append(criteres, "X-GM-THRID
 muter "conversation cherchée mais pas comptée" $F 'attribuer(parDomaine[domaine], fils[m.fil])' 'attribuer(parDomaine[domaine], nil)' ./internal/brouillons/
 muter "deux entreprises possibles, la première gagne" $F 'if len(possibles) != 1 {' 'if len(possibles) == 0 {' ./internal/brouillons/
 muter "la conversation ne départage pas un domaine" $F '} else if len(conversation) > 0 {' '} else if false {' ./internal/brouillons/
-muter "mail ambigu passé sous silence" $F '				r.Ambigus++' '				_ = a' ./internal/brouillons/
-muter "ami ajouté pris pour l'entreprise" $F 'e.le.Before(premier[cle]) && ' 'false && ' ./internal/brouillons/
-muter "cabinet à qui j'ai répondu perdu" $F 'e.le.Before(premier[cle]) && ' '' ./internal/brouillons/
+muter "mail ambigu passé sous silence" $F '			r.Ambigus++' '			_ = a' ./internal/brouillons/
+muter "ami ajouté pris pour l'entreprise" $F 'return e.a == de || d != "" && d == domaine' 'return false' ./internal/brouillons/
+muter "cabinet à qui j'ai répondu perdu" $F ' || !e.le.Before(premier[cle]) {' ' {' ./internal/brouillons/
 muter "transferts pas relus" $F 'if critere := "X-GM-THRID " + m.fil; len(fils[m.fil]) > 0' 'if critere := "X-GM-THRID " + m.fil; false && len(fils[m.fil]) > 0' ./internal/brouillons/
-muter "collègue d'une entreprise écartée pris pour l'autre" $F 'domaine != "" && domaine == domainePropre(e.a)' 'false' ./internal/brouillons/
+muter "collègue d'une entreprise écartée pris pour l'autre" $F 'return e.a == de || d != "" && d == domaine' 'return e.a == de' ./internal/brouillons/
 muter "mon autre adresse prise pour une réponse" $F '			moi[strings.ToLower(a)] = true' '			_ = a' ./internal/brouillons/
+muter "collègue du cabinet perdu" $F 'cmp.Or(domaine, de)' 'cmp.Or(de, domaine)' ./internal/brouillons/
+muter "réponse à l'autre destinataire prise pour l'entreprise" $F '				autre = true' '				autre = false' ./internal/brouillons/
+muter "moi en copie compté comme quelqu'un d'autre" $F ' || moi[e.a] || ' ' || ' ./internal/brouillons/
+muter "collègue de l'entreprise en copie compté comme quelqu'un d'autre" $F ' || d != "" && d == domainePropre(a)' '' ./internal/brouillons/
 muter "retard de Gmail pris pour une réponse" $F ' || strings.EqualFold(de[0], avisGmail) || automatique(h) {' ' || automatique(h) {' ./internal/brouillons/
-muter "absence sans en-tête prise pour une réponse" $F 'strings.HasPrefix(objet, debut)' 'false' ./internal/brouillons/
+muter "absence sans en-tête prise pour une réponse" $F 'strings.HasPrefix(objet, debut)' 'strings.HasPrefix(objet, "x"+debut)' ./internal/brouillons/
 muter "X-Autoreply ignoré" $F 'h.Get("X-Autoreply") != "" || ' '' ./internal/brouillons/
 muter "Precedence ignoré" $F ' || strings.EqualFold(strings.TrimSpace(h.Get("Precedence")), "auto_reply")' '' ./internal/brouillons/
-muter "adresse d'un logiciel crue seule" $F 'if !exacte || domaineDans(de, logiciels) {' 'if !exacte {' ./internal/brouillons/
-muter "recherche sans réponse acceptée" $F '	if !repondu {' '	if false {' ./internal/brouillons/
+muter "adresse d'un logiciel crue seule" $F 'ok && !domaineDans(de, logiciels) {' 'ok {' ./internal/brouillons/
+muter "recherche sans réponse acceptée" $F '	if !repondu {' '	if !repondu && false {' ./internal/brouillons/
 muter "lecture sans réponse acceptée" $F '		if lus == 0 {' '		if false {' ./internal/brouillons/
 muter "mail trouvé deux fois compté deux fois" $F 'slices.Chunk(slices.Compact(uids), parLecture)' 'slices.Chunk(uids, parLecture)' ./internal/brouillons/
 muter "conversations absentes passées sous silence" $F 'r.SansConversation = len(r.Envoyes) > 0 && len(fils) == 0' 'r.SansConversation = false' ./internal/brouillons/

@@ -306,6 +306,16 @@ func TestReleverBonneEntreprise(t *testing.T) {
 			[]fauxMail{recu("From: ami@gmail.com\nX-Fil: 1")}, nil, 0, false},
 		"un cabinet répond, je lui réponds, il réécrit": {[]string{a}, []fauxMail{envoi("01", "To: rh@lumen.fr\nX-Fil: 1"), envoi("11", "To: julie@cabinet.fr\nX-Fil: 1")},
 			[]fauxMail{recu("From: julie@cabinet.fr\nX-Fil: 1"), {"12-Dec-2026 10:00:00 +0100", "From: julie@cabinet.fr\nX-Fil: 1", ""}}, map[string]int{a: 2}, 0, false},
+		"un collègue du cabinet prend le relais": {[]string{a}, []fauxMail{envoi("01", "To: rh@lumen.fr\nX-Fil: 1"), envoi("11", "To: julie@cabinet.fr\nX-Fil: 1")},
+			[]fauxMail{recu("From: julie@cabinet.fr\nX-Fil: 1"), {"12-Dec-2026 10:00:00 +0100", "From: paul@cabinet.fr\nX-Fil: 1", ""}}, map[string]int{a: 2}, 0, false},
+		"envoi groupé, l'autre n'est plus suivie, un inconnu répond": {[]string{a}, []fauxMail{envoi("01", "To: rh@lumen.fr, contact@kestrel.fr\nX-Fil: 1")},
+			[]fauxMail{recu("From: julie@cabinet.fr\nX-Fil: 1")}, nil, 1, false},
+		"moi et un collègue de l'entreprise en copie": {[]string{a}, []fauxMail{envoi("01", "To: rh@lumen.fr\nCc: Piotr.Test@gmail.com, lea@lumen.fr\nX-Fil: 1")},
+			[]fauxMail{recu("From: julie@cabinet.fr\nX-Fil: 1")}, map[string]int{a: 1}, 0, false},
+		"une entreprise en copie cachée, un inconnu répond": {[]string{a, b}, []fauxMail{envoi("01", "To: rh@lumen.fr\nBcc: contact@kestrel.fr\nX-Fil: 1")},
+			[]fauxMail{recu("From: julie@cabinet.fr\nX-Fil: 1")}, nil, 1, false},
+		"adresse partagée d'un logiciel, conversation d'une autre": {[]string{a, "emploi@reply.smartrecruiters.com"}, []fauxMail{envoi("01", "To: rh@lumen.fr\nX-Fil: 1"), envoi("01", "To: emploi@reply.smartrecruiters.com\nX-Fil: 2")},
+			[]fauxMail{recu("From: emploi@reply.smartrecruiters.com\nX-Fil: 1")}, map[string]int{a: 1}, 0, false},
 		"mon autre adresse d'envoi": {[]string{a}, []fauxMail{{"01-Dec-2026 10:00:00 +0100", "From: Piotr <piotr@mon-site.fr>\nTo: rh@lumen.fr\nX-Fil: 1", ""}},
 			[]fauxMail{recu("From: piotr@mon-site.fr\nX-Fil: 1")}, nil, 0, false},
 		"adresse partagée d'un logiciel, autre conversation": {[]string{"emploi@reply.smartrecruiters.com"}, []fauxMail{envoi("01", "To: emploi@reply.smartrecruiters.com\nX-Fil: 1")},
@@ -362,13 +372,20 @@ func TestReleverVolume(t *testing.T) {
 		for j := range 3 {
 			envoyes = append(envoyes, fauxMail{fmt.Sprintf("%02d-Dec-2026 10:00:00 +0100", 1+5*j), fmt.Sprintf(deMoi+"To: %s\nX-Fil: 18%014d%d", suivies[i], i, j), ""})
 		}
-		recus = append(recus, fauxMail{"20-Dec-2026 10:00:00 +0100", fmt.Sprintf("From: julie@cabinet-%03d.fr\nX-Fil: 18%014d2", i, i), ""})
+		// Une sur deux répond de son domaine : son mail est trouvé par deux recherches, et doit compter une fois.
+		de := []string{"cabinet", "entreprise"}[i%2]
+		recus = append(recus, fauxMail{"20-Dec-2026 10:00:00 +0100", fmt.Sprintf("From: julie@%s-%03d.fr\nX-Fil: 18%014d2", de, i, i), ""})
 	}
 	f.boites = map[string][]fauxMail{dossierEnvoyes: envoyes, "INBOX": recus}
 	debut := time.Now()
 	r, err := releverFaux(t, f, suivies...)
 	if err != nil || len(r.Envoyes) != 761 || len(r.Recus) != 761 {
 		t.Fatalf("%d envoyés, %d reçus, %v", len(r.Envoyes), len(r.Recus), err)
+	}
+	for a, k := range r.Recus {
+		if len(k) != 1 {
+			t.Errorf("%s : %d réponses au lieu d'une", a, len(k))
+		}
 	}
 	longue := 0
 	for _, l := range f.lignes {
