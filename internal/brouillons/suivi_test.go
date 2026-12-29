@@ -35,16 +35,26 @@ func (m fauxMail) fil() string {
 	return fmt.Sprint(crc32.ChecksumIEEE([]byte(m.le + m.entetes)))
 }
 
+// sansFil retire les numéros de conversation des réponses, comme un serveur qui ignore l'extension de Gmail.
+type sansFil struct{ io.Writer }
+
+var numeroDeFil = regexp.MustCompile(` ?X-GM-THRID [0-9]+ ?`)
+
+func (s sansFil) Write(p []byte) (int, error) {
+	s.Writer.Write(numeroDeFil.ReplaceAll(p, nil))
+	return len(p), nil
+}
+
 // passe dit si un faux mail répond à au moins un des critères.
-func (m fauxMail) passe(args string) bool {
-	for _, cr := range critere.FindAllStringSubmatch(args, -1) {
+func (m fauxMail) passe(criteres, fils [][]string) bool {
+	for _, cr := range criteres {
 		for _, l := range strings.Split(m.entetes, "\n") {
 			if nom, valeur, _ := strings.Cut(l, ":"); strings.EqualFold(nom, cr[1]) && strings.Contains(strings.ToLower(valeur), cr[2]) {
 				return true
 			}
 		}
 	}
-	return slices.ContainsFunc(critereFil.FindAllStringSubmatch(args, -1), func(cr []string) bool { return cr[1] == m.fil() })
+	return slices.ContainsFunc(fils, func(cr []string) bool { return cr[1] == m.fil() })
 }
 
 // lireBoite répond à UID SEARCH et UID FETCH comme Gmail : un mail par réponse, ses en-têtes dans un littéral.
@@ -75,8 +85,9 @@ func (f *fauxIMAP) lireBoite(c io.Writer, mails []fauxMail, args string) {
 		return
 	}
 	trouves := ""
+	criteres, fils := critere.FindAllStringSubmatch(args, -1), critereFil.FindAllStringSubmatch(args, -1)
 	for i, m := range mails {
-		if m.passe(args) {
+		if m.passe(criteres, fils) {
 			trouves += fmt.Sprintf(" %d", i+1)
 		}
 	}
@@ -257,4 +268,114 @@ func TestReleverConversation(t *testing.T) {
 		t.Errorf("réponse par un logiciel partagé : %+v", k)
 	}
 	verifierLectureSeule(t, f, "rh@lumen.fr", "@lumen.fr", "lumen@smartrecruiters.com", avisGmail)
+}
+
+const deMoi = "From: piotr.test@gmail.com\n"
+
+// Mieux vaut ne rien noter que noter la mauvaise entreprise : à qui revient chaque mail, quand plusieurs réponses sont
+// possibles.
+func TestReleverBonneEntreprise(t *testing.T) {
+	const a, b = "rh@lumen.fr", "contact@kestrel.fr"
+	recu := func(entetes string) fauxMail { return fauxMail{"10-Dec-2026 10:00:00 +0100", entetes, ""} }
+	envoi := func(jour, entetes string) fauxMail {
+		return fauxMail{jour + "-Dec-2026 10:00:00 +0100", deMoi + entetes, ""}
+	}
+	for nom, cas := range map[string]struct {
+		suivies         []string
+		envoyes, recus  []fauxMail
+		attendu         map[string]int
+		ambigus         int
+		sansNumeroDeFil bool
+	}{
+		"deux entreprises dans un mail, l'une répond": {[]string{a, b}, []fauxMail{envoi("01", "To: rh@lumen.fr, contact@kestrel.fr\nX-Fil: 1")},
+			[]fauxMail{recu("From: lea@kestrel.fr\nX-Fil: 1")}, map[string]int{b: 1}, 0, false},
+		"deux entreprises dans un mail, un inconnu répond": {[]string{a, b}, []fauxMail{envoi("01", "To: rh@lumen.fr\nCc: contact@kestrel.fr\nX-Fil: 1")},
+			[]fauxMail{recu("From: julie@cabinet.fr\nX-Fil: 1")}, nil, 1, false},
+		"l'autre entreprise n'est plus suivie": {[]string{a}, []fauxMail{envoi("01", "To: rh@lumen.fr, contact@kestrel.fr\nX-Fil: 1")},
+			[]fauxMail{recu("From: lea@kestrel.fr\nX-Fil: 1")}, nil, 0, false},
+		"une entreprise écrit dans la conversation d'une autre": {[]string{a, b}, []fauxMail{envoi("01", "To: rh@lumen.fr\nX-Fil: 1"), envoi("01", "To: contact@kestrel.fr\nX-Fil: 2")},
+			[]fauxMail{recu("From: lea@kestrel.fr\nX-Fil: 1")}, nil, 1, false},
+		"même domaine, la conversation tranche": {[]string{a, "stage@lumen.fr"}, []fauxMail{envoi("01", "To: rh@lumen.fr\nX-Fil: 1"), envoi("01", "To: stage@lumen.fr\nX-Fil: 2")},
+			[]fauxMail{recu("From: lea@lumen.fr\nX-Fil: 2")}, map[string]int{"stage@lumen.fr": 1}, 0, false},
+		"même domaine, un mail neuf": {[]string{a, "stage@lumen.fr"}, nil, []fauxMail{recu("From: lea@lumen.fr\nX-Fil: 3")}, nil, 1, false},
+		"même domaine, mais de l'adresse exacte": {[]string{a, "stage@lumen.fr"}, nil,
+			[]fauxMail{recu("From: rh@lumen.fr\nX-Fil: 3")}, map[string]int{a: 1}, 0, false},
+		"transféré à un ami, qui répond": {[]string{a}, []fauxMail{envoi("01", "To: rh@lumen.fr\nX-Fil: 1"), envoi("02", "To: ami@exemple.fr\nX-Fil: 1")},
+			[]fauxMail{recu("From: Ami <Ami@exemple.fr>\nX-Fil: 1")}, nil, 0, false},
+		"un ami en copie, qui répond": {[]string{a}, []fauxMail{envoi("01", "To: rh@lumen.fr\nCc: ami@gmail.com\nX-Fil: 1")},
+			[]fauxMail{recu("From: ami@gmail.com\nX-Fil: 1")}, nil, 0, false},
+		"un cabinet répond, je lui réponds, il réécrit": {[]string{a}, []fauxMail{envoi("01", "To: rh@lumen.fr\nX-Fil: 1"), envoi("11", "To: julie@cabinet.fr\nX-Fil: 1")},
+			[]fauxMail{recu("From: julie@cabinet.fr\nX-Fil: 1"), {"12-Dec-2026 10:00:00 +0100", "From: julie@cabinet.fr\nX-Fil: 1", ""}}, map[string]int{a: 2}, 0, false},
+		"mon autre adresse d'envoi": {[]string{a}, []fauxMail{{"01-Dec-2026 10:00:00 +0100", "From: Piotr <piotr@mon-site.fr>\nTo: rh@lumen.fr\nX-Fil: 1", ""}},
+			[]fauxMail{recu("From: piotr@mon-site.fr\nX-Fil: 1")}, nil, 0, false},
+		"adresse partagée d'un logiciel, autre conversation": {[]string{"emploi@reply.smartrecruiters.com"}, []fauxMail{envoi("01", "To: emploi@reply.smartrecruiters.com\nX-Fil: 1")},
+			[]fauxMail{recu("From: emploi@reply.smartrecruiters.com\nX-Fil: 9"), recu("From: autre@reply.smartrecruiters.com\nX-Fil: 9")}, nil, 0, false},
+		"absences": {[]string{a}, []fauxMail{envoi("01", "To: rh@lumen.fr\nX-Fil: 1")}, []fauxMail{
+			recu("From: rh@lumen.fr\nSubject: =?utf-8?q?R=C3=A9ponse_automatique=C2=A0=3A_Candidature?=\nX-Fil: 1"),
+			recu("From: rh@lumen.fr\nSubject: Automatic reply: Candidature\nX-Fil: 1"),
+			recu("From: rh@lumen.fr\nSubject: Candidature\nX-Autoreply: yes\nX-Fil: 1"),
+			recu("From: rh@lumen.fr\nSubject: Candidature\nPrecedence: auto_reply\nX-Fil: 1")}, nil, 0, false},
+		"Gmail ne donne pas les conversations": {[]string{a}, []fauxMail{envoi("01", "To: rh@lumen.fr")},
+			[]fauxMail{recu("From: julie@cabinet.fr"), recu("From: lea@lumen.fr")}, map[string]int{a: 1}, 0, true},
+	} {
+		t.Run(nom, func(t *testing.T) {
+			f := nouveauFaux(t)
+			f.sansFil = cas.sansNumeroDeFil
+			f.boites = map[string][]fauxMail{dossierEnvoyes: cas.envoyes, "INBOX": cas.recus}
+			r, err := releverFaux(t, f, cas.suivies...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			trouve := map[string]int{}
+			for a, k := range r.Recus {
+				trouve[a] = len(k)
+			}
+			if fmt.Sprint(trouve) != fmt.Sprint(cas.attendu) && len(trouve)+len(cas.attendu) > 0 {
+				t.Errorf("reçus : %v, attendu %v", trouve, cas.attendu)
+			}
+			if r.Ambigus != cas.ambigus || r.SansConversation != cas.sansNumeroDeFil {
+				t.Errorf("ambigus : %d, attendu %d ; sans conversation : %v", r.Ambigus, cas.ambigus, r.SansConversation)
+			}
+		})
+	}
+}
+
+// Une réponse que l'app ne comprend pas est une erreur, pas « aucun mail ».
+func TestReleverReponseInattendue(t *testing.T) {
+	for _, muet := range []string{"SEARCH", "FETCH"} {
+		f := nouveauFaux(t)
+		f.muet = muet
+		f.boites = map[string][]fauxMail{dossierEnvoyes: {{"01-Dec-2026 10:00:00 +0100", deMoi + "To: rh@lumen.fr", ""}}}
+		if _, err := releverFaux(t, f, "rh@lumen.fr"); err == nil {
+			t.Errorf("%s sans réponse : pris pour « rien trouvé »", muet)
+		}
+	}
+}
+
+// Le volume de Piotr : 761 candidatures, plusieurs conversations chacune. Des lignes courtes et un nombre de commandes borné.
+func TestReleverVolume(t *testing.T) {
+	f := nouveauFaux(t)
+	var suivies []string
+	var envoyes, recus []fauxMail
+	for i := range 761 {
+		suivies = append(suivies, fmt.Sprintf("recrutement@entreprise-%03d.fr", i))
+		for j := range 3 {
+			envoyes = append(envoyes, fauxMail{fmt.Sprintf("%02d-Dec-2026 10:00:00 +0100", 1+5*j), fmt.Sprintf(deMoi+"To: %s\nX-Fil: 18%014d%d", suivies[i], i, j), ""})
+		}
+		recus = append(recus, fauxMail{"20-Dec-2026 10:00:00 +0100", fmt.Sprintf("From: julie@cabinet-%03d.fr\nX-Fil: 18%014d2", i, i), ""})
+	}
+	f.boites = map[string][]fauxMail{dossierEnvoyes: envoyes, "INBOX": recus}
+	debut := time.Now()
+	r, err := releverFaux(t, f, suivies...)
+	if err != nil || len(r.Envoyes) != 761 || len(r.Recus) != 761 {
+		t.Fatalf("%d envoyés, %d reçus, %v", len(r.Envoyes), len(r.Recus), err)
+	}
+	longue := 0
+	for _, l := range f.lignes {
+		longue = max(longue, len(l))
+	}
+	t.Logf("%d commandes, la plus longue %d octets, %v hors réseau", len(f.lignes), longue, time.Since(debut).Round(time.Millisecond))
+	if len(f.lignes) > 400 || longue > 2000 {
+		t.Errorf("%d commandes, la plus longue %d octets", len(f.lignes), longue)
+	}
 }

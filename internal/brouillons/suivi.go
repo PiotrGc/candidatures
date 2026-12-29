@@ -4,7 +4,9 @@
 //   - lecture seule : les dossiers sont ouverts par EXAMINE (jamais SELECT), les en-têtes lus par BODY.PEEK, qui ne
 //     marque pas un mail comme lu ;
 //   - seulement les entreprises suivies : c'est Gmail qui cherche, par adresse, par domaine, ou dans la conversation d'un
-//     mail envoyé à l'une d'elles (V1.12). L'app ne reçoit rien des autres mails. Une exception : des avis de non-distribution, elle lit l'adresse en échec, la date et l'objet ;
+//     mail envoyé à l'une d'elles (V1.12). L'app ne reçoit rien des autres mails. Deux exceptions : des avis de
+//     non-distribution, elle lit l'adresse en échec, la date et l'objet ; et si un inconnu répond dans une de ces
+//     conversations, elle lit à qui d'autre Piotr y a écrit, pour ne pas prendre un ami pour l'entreprise ;
 //   - jamais le texte d'un mail : seulement expéditeur, destinataires, objet, date, et « réponse automatique ». Le texte
 //     d'une réponse ne se lit que quand Piotr ouvre la fiche (V1.10, texte.go).
 //
@@ -38,11 +40,15 @@ type Recu struct {
 type Releve struct {
 	Envoyes map[string][]time.Time
 	Recus   map[string][]Recu
+	// Ambigus : les mails reçus qui peuvent venir de plusieurs entreprises. Notés nulle part, mais comptés et dits.
+	Ambigus int
+	// SansConversation : Gmail n'a donné aucun numéro de conversation ; seules les adresses et les domaines ont servi.
+	SansConversation bool
 }
 
 const (
 	delaiReleve     = 3 * time.Minute
-	parRecherche    = 20      // adresses par commande SEARCH : une ligne IMAP doit rester courte
+	parRecherche    = 20      // critères par commande SEARCH : une ligne IMAP doit rester courte
 	parLecture      = 100     // mails par commande FETCH
 	tailleMaxEntete = 1 << 20 // au-delà, ce n'est pas un en-tête
 	// avisGmail : le seul expéditeur cru pour une adresse invalide. N'importe qui peut écrire « mailer-daemon@ailleurs » ;
@@ -56,21 +62,74 @@ var fournisseurs = map[string]bool{"gmail.com": true, "googlemail.com": true, "o
 	"hotmail.com": true, "hotmail.fr": true, "live.com": true, "live.fr": true, "msn.com": true, "yahoo.com": true, "yahoo.fr": true,
 	"orange.fr": true, "wanadoo.fr": true, "free.fr": true, "sfr.fr": true, "neuf.fr": true, "bbox.fr": true, "numericable.fr": true,
 	"laposte.net": true, "icloud.com": true, "me.com": true, "gmx.fr": true, "gmx.com": true, "aol.com": true,
-	"proton.me": true, "protonmail.com": true, "ovh.net": true,
-	// V1.12 : les logiciels et les sites de recrutement, partagés par des milliers d'entreprises.
-	// shortcut: les plus courants ; en ajouter un si une réponse apparaît sur la fiche d'une autre entreprise.
-	"smartrecruiters.com": true, "teamtailor-mail.com": true, "welcomekit.co": true, "welcometothejungle.com": true,
-	"greenhouse.io": true, "greenhouse-mail.io": true, "lever.co": true, "hire.lever.co": true, "workable.com": true,
+	"proton.me": true, "protonmail.com": true, "ovh.net": true}
+
+// logiciels (V1.12) : les logiciels et les sites de recrutement. Même une adresse entière y sert à plusieurs entreprises
+// (« ne-pas-repondre@… ») : une réponse venue de là ne se reconnaît qu'à sa conversation.
+// shortcut: les plus courants ; en ajouter un si une réponse apparaît sur la fiche d'une autre entreprise.
+var logiciels = map[string]bool{"smartrecruiters.com": true, "teamtailor-mail.com": true, "teamtailor.com": true, "welcomekit.co": true,
+	"welcometothejungle.com": true, "greenhouse.io": true, "greenhouse-mail.io": true, "lever.co": true, "workable.com": true,
 	"workablemail.com": true, "recruitee.com": true, "flatchr.io": true, "taleez.com": true, "indeed.com": true,
-	"indeedemail.com": true, "linkedin.com": true, "hellowork.com": true}
+	"indeedemail.com": true, "linkedin.com": true, "hellowork.com": true, "myworkday.com": true, "icims.com": true,
+	"successfactors.com": true, "personio.de": true, "bamboohr.com": true, "ashbyhq.com": true, "digitalrecruiters.com": true,
+	"jobteaser.com": true, "apec.fr": true, "francetravail.fr": true}
+
+// domaineDans dit si le domaine d'une adresse, ou un domaine au-dessus (reply.lever.co → lever.co), est dans la liste.
+func domaineDans(adresse string, liste map[string]bool) bool {
+	_, d, _ := strings.Cut(strings.ToLower(adresse), "@")
+	for ok := true; ok; _, d, ok = strings.Cut(d, ".") {
+		if liste[d] {
+			return true
+		}
+	}
+	return false
+}
 
 // domainePropre rend le domaine d'une adresse, ou « » s'il est partagé.
 func domainePropre(adresse string) string {
-	_, domaine, _ := strings.Cut(strings.ToLower(adresse), "@")
-	if fournisseurs[domaine] {
+	if domaineDans(adresse, fournisseurs) || domaineDans(adresse, logiciels) {
 		return ""
 	}
+	_, domaine, _ := strings.Cut(strings.ToLower(adresse), "@")
 	return domaine
+}
+
+// attribuer choisit l'entreprise d'un mail reçu, d'après les adresses suivies du même domaine que l'expéditeur et celles à
+// qui la conversation a été envoyée. « » s'il en reste plusieurs, ou si les deux indices se contredisent : mieux vaut ne
+// rien noter que noter la mauvaise entreprise.
+func attribuer(domaine, conversation []string) string {
+	possibles := domaine
+	if len(domaine) == 0 {
+		possibles = conversation
+	} else if len(conversation) > 0 {
+		possibles = nil
+		for _, a := range domaine {
+			if slices.Contains(conversation, a) {
+				possibles = append(possibles, a)
+			}
+		}
+	}
+	if len(possibles) != 1 {
+		return ""
+	}
+	return possibles[0]
+}
+
+// objetsAbsence : le début de l'objet d'une réponse d'absence. Outlook n'écrit pas toujours l'en-tête prévu pour le dire.
+var objetsAbsence = []string{"réponse automatique", "automatic reply", "auto-reply", "autoreply", "out of office",
+	"absence du bureau", "absent du bureau", "message d'absence"}
+
+// automatique dit si un mail est parti tout seul (absence, accusé de réception) : ce n'est pas une réponse. RFC 3834 pour
+// Auto-Submitted ; X-Autoreply et Precedence sont l'usage d'avant, que Gmail et d'autres gardent.
+func automatique(h mail.Header) bool {
+	if auto := strings.ToLower(strings.TrimSpace(h.Get("Auto-Submitted"))); auto != "" && auto != "no" {
+		return true
+	}
+	if h.Get("X-Autoreply") != "" || strings.EqualFold(strings.TrimSpace(h.Get("Precedence")), "auto_reply") {
+		return true
+	}
+	objet := strings.ToLower(objetLisible(h))
+	return slices.ContainsFunc(objetsAbsence, func(debut string) bool { return strings.HasPrefix(objet, debut) })
 }
 
 // Relever cherche les mails liés à ces adresses depuis un jour donné.
@@ -94,68 +153,88 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 		return r, errors.New(`aucun dossier de messages envoyés (\Sent) sur ce compte`)
 	}
 
-	// 1. Les envois, et la conversation de chacun.
-	fils := map[string][]string{}
+	suivies, parDomaine := map[string]string{}, map[string][]string{} // en minuscules → l'adresse telle que demandée
+	for _, a := range adresses {
+		suivies[strings.ToLower(a)] = a
+		if d := domainePropre(a); d != "" {
+			parDomaine[d] = append(parDomaine[d], a)
+		}
+	}
+	moi := map[string]bool{strings.ToLower(c.Adresse): true}
+
+	// 1. Les envois : à qui, et dans quelle conversation.
+	type envoi struct {
+		a  string
+		le time.Time
+	}
+	destinataires := map[string][]envoi{} // conversation → tous ceux à qui j'y ai écrit, suivis ou non
+	fils := map[string][]string{}         // conversation → les adresses suivies à qui j'y ai écrit
 	if err := b.s.examiner(envoyes); err != nil {
 		return r, err
 	}
-	for lot := range slices.Chunk(adresses, parRecherche) {
-		criteres := make([]string, len(lot))
-		for i, a := range lot {
-			criteres[i] = "TO " + chaine(a)
+	lireEnvoi := func(le time.Time, fil string, h mail.Header) (vers []string) {
+		for _, a := range adressesDe(h, "From") {
+			moi[strings.ToLower(a)] = true // une autre adresse d'envoi, réglée dans Gmail
 		}
-		err := b.s.chercher(criteres, depuis, "TO CC BCC", func(le time.Time, fil string, h mail.Header) {
-			for _, a := range lot {
-				if slices.ContainsFunc(append(adressesDe(h, "To"), append(adressesDe(h, "Cc"), adressesDe(h, "Bcc")...)...),
-					func(d string) bool { return strings.EqualFold(d, a) }) {
-					r.Envoyes[a] = append(r.Envoyes[a], le)
-					if fil != "" && !slices.Contains(fils[a], fil) {
-						fils[a] = append(fils[a], fil)
-					}
+		for _, entete := range []string{"To", "Cc", "Bcc"} {
+			for _, a := range adressesDe(h, entete) {
+				if a = strings.ToLower(a); !slices.Contains(vers, a) {
+					vers = append(vers, a)
+					destinataires[fil] = append(destinataires[fil], envoi{a, le})
 				}
 			}
-		})
-		if err != nil {
-			return r, err
+		}
+		return vers
+	}
+	var criteres []string
+	for _, a := range adresses {
+		criteres = append(criteres, "TO "+chaine(a))
+	}
+	err = b.s.chercher(criteres, depuis, "FROM TO CC BCC", func(le time.Time, fil string, h mail.Header) {
+		for _, d := range lireEnvoi(le, fil, h) {
+			if a, ok := suivies[d]; ok {
+				r.Envoyes[a] = append(r.Envoyes[a], le)
+				if fil != "" && !slices.Contains(fils[fil], a) {
+					fils[fil] = append(fils[fil], a)
+				}
+			}
+		}
+	})
+	if err != nil {
+		return r, err
+	}
+	r.SansConversation = len(r.Envoyes) > 0 && len(fils) == 0
+
+	// 2. Les mails reçus : de l'adresse écrite, de quelqu'un d'autre dans l'entreprise, ou d'ailleurs (un cabinet, un
+	// logiciel de recrutement) dans la même conversation.
+	type recu struct {
+		Recu
+		fil string
+	}
+	var recus []recu
+	criteres = nil
+	for _, a := range adresses {
+		if d := domainePropre(a); d != "" {
+			criteres = append(criteres, "FROM "+chaine("@"+d))
+		} else if !domaineDans(a, logiciels) {
+			criteres = append(criteres, "FROM "+chaine(a))
 		}
 	}
-
-	// 2. Les réponses : de l'adresse écrite, de quelqu'un d'autre dans l'entreprise, ou d'ailleurs (un cabinet, un logiciel
-	// de recrutement) dans la même conversation.
+	for fil := range fils {
+		criteres = append(criteres, "X-GM-THRID "+fil)
+	}
 	if err := b.s.examiner(dossierRecus(dossiers)); err != nil {
 		return r, err
 	}
-	for lot := range slices.Chunk(adresses, parRecherche) {
-		var criteres []string
-		for _, a := range lot {
-			if d := domainePropre(a); d != "" {
-				criteres = append(criteres, "FROM "+chaine("@"+d))
-			} else {
-				criteres = append(criteres, "FROM "+chaine(a))
-			}
-			for _, fil := range fils[a] {
-				criteres = append(criteres, "X-GM-THRID "+fil)
-			}
+	err = b.s.chercher(criteres, depuis, "FROM SUBJECT AUTO-SUBMITTED X-AUTOREPLY PRECEDENCE", func(le time.Time, fil string, h mail.Header) {
+		de := adressesDe(h, "From")
+		if len(de) == 0 || moi[strings.ToLower(de[0])] || strings.EqualFold(de[0], avisGmail) || automatique(h) {
+			return // un avis de Gmail rangé dans la conversation : l'étape 3 s'en occupe
 		}
-		err := b.s.chercher(criteres, depuis, "FROM SUBJECT AUTO-SUBMITTED", func(le time.Time, fil string, h mail.Header) {
-			// RFC 3834 : un accusé de réception automatique le dit. Ce n'est pas une réponse.
-			if auto := strings.ToLower(strings.TrimSpace(h.Get("Auto-Submitted"))); auto != "" && auto != "no" {
-				return
-			}
-			de := adressesDe(h, "From")
-			if len(de) == 0 || strings.EqualFold(de[0], c.Adresse) || strings.EqualFold(de[0], avisGmail) {
-				return // moi, ou un avis de Gmail rangé dans la conversation : l'étape 3 s'en occupe
-			}
-			for _, a := range lot {
-				if strings.EqualFold(de[0], a) || domainePropre(a) != "" && domainePropre(a) == domainePropre(de[0]) ||
-					slices.Contains(fils[a], fil) {
-					r.Recus[a] = append(r.Recus[a], Recu{Le: le, De: propre(de[0], 254), Objet: objetLisible(h)})
-				}
-			}
-		})
-		if err != nil {
-			return r, err
-		}
+		recus = append(recus, recu{Recu{Le: le, De: propre(de[0], 254), Objet: objetLisible(h)}, fil})
+	})
+	if err != nil {
+		return r, err
 	}
 
 	// 3. Les adresses invalides : Gmail les nomme dans un en-tête de son avis de non-distribution.
@@ -167,20 +246,65 @@ func Relever(ctx context.Context, c Compte, adresses []string, depuis time.Time)
 			return // seulement un retard : Gmail réessaie encore. L'échec, s'il vient, aura son propre avis.
 		}
 		for d := range strings.SplitSeq(h.Get("X-Failed-Recipients"), ",") {
-			for _, a := range adresses {
-				if strings.EqualFold(strings.TrimSpace(d), a) {
-					r.Recus[a] = append(r.Recus[a], Recu{Le: le, Echec: true})
-				}
+			if a, ok := suivies[strings.ToLower(strings.TrimSpace(d))]; ok {
+				r.Recus[a] = append(r.Recus[a], Recu{Le: le, Echec: true})
 			}
 		}
 	})
+	if err != nil {
+		return r, err
+	}
+
+	// 4. À qui est chaque mail reçu ? Si seule la conversation le dit, il faut d'abord savoir à qui d'autre j'y ai écrit :
+	// un ami à qui j'ai transféré ma candidature répond dans la même conversation.
+	criteres = nil
+	for _, m := range recus {
+		if critere := "X-GM-THRID " + m.fil; len(fils[m.fil]) > 0 && len(parDomaine[domainePropre(m.De)]) == 0 && !slices.Contains(criteres, critere) {
+			criteres = append(criteres, critere)
+		}
+	}
+	if len(criteres) > 0 {
+		if err := b.s.examiner(envoyes); err != nil {
+			return r, err
+		}
+		err := b.s.chercher(criteres, depuis, "FROM TO CC BCC", func(le time.Time, fil string, h mail.Header) { lireEnvoi(le, fil, h) })
+		if err != nil {
+			return r, err
+		}
+	}
+	slices.SortFunc(recus, func(x, y recu) int { return x.Le.Compare(y.Le) })
+	premier := map[string]time.Time{} // conversation et expéditeur → son premier mail
+	for _, m := range recus {
+		de := strings.ToLower(m.De)
+		cle := m.fil + " " + de
+		if _, ok := premier[cle]; !ok {
+			premier[cle] = m.Le
+		}
+		a, exacte := suivies[de]
+		if !exacte || domaineDans(de, logiciels) {
+			domaine := domainePropre(de)
+			if len(parDomaine[domaine]) == 0 && (moi[de] || slices.ContainsFunc(destinataires[m.fil], func(e envoi) bool {
+				return e.le.Before(premier[cle]) && suivies[e.a] == "" && (e.a == de || domaine != "" && domaine == domainePropre(e.a))
+			})) {
+				continue // quelqu'un que j'ai ajouté moi-même à la conversation, avant qu'il n'y écrive
+			}
+			if len(parDomaine[domaine])+len(fils[m.fil]) == 0 {
+				continue // Gmail cherche large : ce mail n'est à personne
+			}
+			if a = attribuer(parDomaine[domaine], fils[m.fil]); a == "" {
+				r.Ambigus++
+				continue
+			}
+		}
+		r.Recus[a] = append(r.Recus[a], m.Recu)
+	}
 	for a := range r.Envoyes {
 		slices.SortFunc(r.Envoyes[a], time.Time.Compare)
 	}
 	for a := range r.Recus {
 		slices.SortFunc(r.Recus[a], func(x, y Recu) int { return x.Le.Compare(y.Le) })
 	}
-	return r, err
+	return r, nil
 }
 
 // decodeur lit les mots encodés des en-têtes. Go ne connaît que l'UTF-8 et l'ISO-8859-1 ; Outlook écrit encore en
@@ -264,13 +388,25 @@ func (s *session) examiner(dossier string) error {
 // chercher trouve les mails qui passent AU MOINS UN des critères depuis ce jour, et passe à voir leur date d'arrivée, le
 // numéro de leur conversation et les en-têtes demandés, rien d'autre.
 func (s *session) chercher(criteres []string, depuis time.Time, entetes string, voir func(time.Time, string, mail.Header)) error {
-	uids, err := s.uids(criteres, depuis)
-	if err != nil {
-		return err
-	}
-	for lot := range slices.Chunk(uids, parLecture) {
-		if err := s.lireEntetes(strings.Join(lot, ","), entetes, voir); err != nil {
+	var uids []string
+	for lot := range slices.Chunk(criteres, parRecherche) {
+		trouves, err := s.uids(lot, depuis)
+		if err != nil {
 			return err
+		}
+		uids = append(uids, trouves...)
+	}
+	slices.Sort(uids) // le même mail peut répondre à deux recherches : lu et compté une seule fois
+	for lot := range slices.Chunk(slices.Compact(uids), parLecture) {
+		lus := 0
+		if err := s.lireEntetes(strings.Join(lot, ","), entetes, func(le time.Time, fil string, h mail.Header) {
+			lus++
+			voir(le, fil, h)
+		}); err != nil {
+			return err
+		}
+		if lus == 0 { // un mail peut disparaître entre les deux commandes, pas tous
+			return errors.New("Gmail n'a rendu aucun des mails demandés, ou dans un format inconnu")
 		}
 	}
 	return nil
@@ -285,8 +421,10 @@ func (s *session) uids(criteres []string, depuis time.Time) ([]string, error) {
 		return nil, err
 	}
 	var uids []string
+	repondu := false
 	for _, l := range lignes {
 		if reste, ok := strings.CutPrefix(l, "* SEARCH"); ok {
+			repondu = true
 			for u := range strings.FieldsSeq(reste) {
 				if _, err := strconv.ParseUint(u, 10, 32); err != nil {
 					return nil, fmt.Errorf("réponse SEARCH inattendue : %q", tronquer(l))
@@ -294,6 +432,9 @@ func (s *session) uids(criteres []string, depuis time.Time) ([]string, error) {
 				uids = append(uids, u)
 			}
 		}
+	}
+	if !repondu { // « aucun mail » s'écrit « * SEARCH » (RFC 9051 § 7.3.4) : rien du tout n'est pas une réponse
+		return nil, errors.New("Gmail n'a pas répondu à la recherche")
 	}
 	return uids, nil
 }

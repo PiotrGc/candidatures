@@ -101,6 +101,9 @@ type fauxIMAP struct {
 	boites map[string][]fauxMail
 	lignes []string
 	refuse bool
+	// Un serveur inattendu : pas de numéro de conversation, ou aucune ligne de réponse à cette commande.
+	sansFil bool
+	muet    string
 }
 
 type depot struct{ dossier, drapeaux, message string }
@@ -163,7 +166,14 @@ func (f *fauxIMAP) servir(c net.Conn) {
 				fmt.Fprintf(c, "%s BAD commande illisible : %s\r\n", tag, args)
 				continue
 			}
-			f.lireBoite(c, f.boites[ouvert], args)
+			if f.muet != "" && strings.HasPrefix(args, f.muet) {
+				break
+			}
+			var sortie io.Writer = c
+			if f.sansFil {
+				sortie = sansFil{c}
+			}
+			f.lireBoite(sortie, f.boites[ouvert], args)
 		case "APPEND":
 			// APPEND "dossier" (\Draft) {taille}
 			ouvre := strings.LastIndex(args, "{")

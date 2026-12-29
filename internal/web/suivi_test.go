@@ -373,7 +373,7 @@ func TestVerifierMaintenant(t *testing.T) {
 	log.SetOutput(new(bytes.Buffer))
 	defer log.SetOutput(os.Stderr)
 	retenue := make(chan struct{})
-	f := &fauxReleve{pendant: func() { <-retenue }}
+	f := &fauxReleve{pendant: func() { <-retenue }, r: brouillons.Releve{Ambigus: 2, SansConversation: true}}
 	ctx, annuler := context.WithCancel(context.Background())
 	defer annuler()
 	e := nouvelEssai(t, avecPistes(&fauxGmail{}, true), func(cfg *Config) { cfg.SuiviMails, cfg.Relever = ctx, f.relever })
@@ -384,7 +384,7 @@ func TestVerifierMaintenant(t *testing.T) {
 	retenue <- struct{}{} // la première finit : la demande faite pendant ce temps n'est pas perdue
 	contient(t, "une autre suit", e.get("/pistes"), "Vérification en cours")
 	retenue <- struct{}{}
-	contient(t, "fin", e.attendreFin(), "Dernière vérification à", "0 envoi(s)")
+	contient(t, "fin", e.attendreFin(), "Dernière vérification à", "0 envoi(s)", "2 mail(s) reçu(s) depuis 4 mois", "pas donné les conversations")
 	if n := f.nombre(); n != 2 {
 		t.Errorf("%d vérifications, attendu 2", n)
 	}

@@ -294,10 +294,10 @@ F=internal/brouillons/suivi.go
 muter "dossier ouvert en écriture" $F 's.commande("EXAMINE "' 's.commande("SELECT "' $M
 muter "mails marqués comme lus" $F '"BODY.PEEK[HEADER.FIELDS ("' '"BODY[HEADER.FIELDS ("' $M
 muter "accusé automatique pris pour une réponse" $F 'auto != "" && auto != "no" {' 'auto == "x" {' $M
-muter "tout @gmail.com cherché" $F '	if fournisseurs[domaine] {' '	if false {' $M
+muter "tout @gmail.com cherché" $F 'if domaineDans(adresse, fournisseurs) || ' 'if ' $M
 muter "retard pris pour un échec" $F '"(Delay)") {' '"(jamais)") {' $M
 muter "faux avis de non-distribution cru" $F 'len(de) != 1 || !strings.EqualFold(de[0], avisGmail) {' 'len(de) != 1 {' $M
-muter "adresse voisine prise pour la bonne" $F 'return strings.EqualFold(d, a) })' 'return strings.Contains(d, a) })' $M
+muter "en-tête Bcc oublié" $F '[]string{"To", "Cc", "Bcc"}' '[]string{"To", "Cc"}' $M
 muter "refus de Gmail recopié dans le journal" $F 'if errors.As(err, &refus) {' 'if errors.As(err, &refus) && false {' $M
 muter "réponse d'Outlook perdue" $F '(&mail.AddressParser{WordDecoder: &decodeur})' '(&mail.AddressParser{})' $M
 M=./internal/web/
@@ -338,12 +338,26 @@ muter "adresse redemandée pour une piste" internal/web/pages.go 'fe.Piste = aPi
 
 # ---------- V1.12 : une réponse venue d'un autre domaine ----------
 F=internal/brouillons/suivi.go
-muter "conversation pas cherchée" $F 'criteres = append(criteres, "X-GM-THRID "+fil)' '_ = fil' ./internal/brouillons/
-muter "conversation cherchée mais pas comptée" $F '					slices.Contains(fils[a], fil) {' '					false {' ./internal/brouillons/
-muter "tout mail lu est une réponse" $F '					slices.Contains(fils[a], fil) {' '					true {' ./internal/brouillons/
-muter "conversation d'un autre envoi" $F 'fils[a] = append(fils[a], fil)' 'fils[lot[0]] = append(fils[lot[0]], fil)' ./internal/brouillons/
-muter "retard de Gmail pris pour une réponse" $F ' || strings.EqualFold(de[0], avisGmail) {' ' {' ./internal/brouillons/
-muter "logiciel de recrutement pris pour une entreprise" $F '"smartrecruiters.com": true, ' '' ./internal/brouillons/
+muter "conversation pas cherchée" $F '		criteres = append(criteres, "X-GM-THRID "+fil)' '		_ = fil' ./internal/brouillons/
+muter "conversation cherchée mais pas comptée" $F 'attribuer(parDomaine[domaine], fils[m.fil])' 'attribuer(parDomaine[domaine], nil)' ./internal/brouillons/
+muter "deux entreprises possibles, la première gagne" $F 'if len(possibles) != 1 {' 'if len(possibles) == 0 {' ./internal/brouillons/
+muter "la conversation ne départage pas un domaine" $F '} else if len(conversation) > 0 {' '} else if false {' ./internal/brouillons/
+muter "mail ambigu passé sous silence" $F '				r.Ambigus++' '				_ = a' ./internal/brouillons/
+muter "ami ajouté pris pour l'entreprise" $F 'e.le.Before(premier[cle]) && ' 'false && ' ./internal/brouillons/
+muter "cabinet à qui j'ai répondu perdu" $F 'e.le.Before(premier[cle]) && ' '' ./internal/brouillons/
+muter "transferts pas relus" $F 'if critere := "X-GM-THRID " + m.fil; len(fils[m.fil]) > 0' 'if critere := "X-GM-THRID " + m.fil; false && len(fils[m.fil]) > 0' ./internal/brouillons/
+muter "collègue d'une entreprise écartée pris pour l'autre" $F 'domaine != "" && domaine == domainePropre(e.a)' 'false' ./internal/brouillons/
+muter "mon autre adresse prise pour une réponse" $F '			moi[strings.ToLower(a)] = true' '			_ = a' ./internal/brouillons/
+muter "retard de Gmail pris pour une réponse" $F ' || strings.EqualFold(de[0], avisGmail) || automatique(h) {' ' || automatique(h) {' ./internal/brouillons/
+muter "absence sans en-tête prise pour une réponse" $F 'strings.HasPrefix(objet, debut)' 'false' ./internal/brouillons/
+muter "X-Autoreply ignoré" $F 'h.Get("X-Autoreply") != "" || ' '' ./internal/brouillons/
+muter "Precedence ignoré" $F ' || strings.EqualFold(strings.TrimSpace(h.Get("Precedence")), "auto_reply")' '' ./internal/brouillons/
+muter "adresse d'un logiciel crue seule" $F 'if !exacte || domaineDans(de, logiciels) {' 'if !exacte {' ./internal/brouillons/
+muter "recherche sans réponse acceptée" $F '	if !repondu {' '	if false {' ./internal/brouillons/
+muter "lecture sans réponse acceptée" $F '		if lus == 0 {' '		if false {' ./internal/brouillons/
+muter "mail trouvé deux fois compté deux fois" $F 'slices.Chunk(slices.Compact(uids), parLecture)' 'slices.Chunk(uids, parLecture)' ./internal/brouillons/
+muter "conversations absentes passées sous silence" $F 'r.SansConversation = len(r.Envoyes) > 0 && len(fils) == 0' 'r.SansConversation = false' ./internal/brouillons/
+muter "mails ambigus pas affichés" internal/web/suivi.go 'etat.Ambigus, etat.SansConversation = releve.Ambigus, releve.SansConversation' '' ./internal/web/
 
 # Le témoin : une mutation invalide exprès. Elle doit sortir « NE COMPILE PAS » ; sinon le garde-fou est cassé.
 echo "(témoin, attendu : NE COMPILE PAS)"

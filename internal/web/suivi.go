@@ -46,7 +46,9 @@ type etatSuivi struct {
 	EnCours                 bool
 	Le, Erreur              string // Le : « 14:30 »
 	Envois, Relances, Recus int
-	Rates                   int // les candidatures qui n'ont pas pu être mises à jour
+	Rates                   int  // les candidatures qui n'ont pas pu être mises à jour
+	Ambigus                 int  // V1.12 : les mails reçus qui peuvent venir de plusieurs entreprises, notés nulle part
+	SansConversation        bool // V1.12 : Gmail n'a pas donné les conversations
 }
 
 // ligneMail : le mail reçu, sur la fiche.
@@ -134,6 +136,10 @@ func (a *App) releverMails(ctx context.Context) (etatSuivi, error) {
 	releve, err := a.suivi.relever(ctx, a.gmail, adresses, a.maintenant().Add(-profondeur))
 	if err != nil {
 		return etat, err
+	}
+	etat.Ambigus, etat.SansConversation = releve.Ambigus, releve.SansConversation
+	if etat.SansConversation {
+		log.Print("suivi des mails : Gmail n'a donné aucun numéro de conversation")
 	}
 	// Relues : la lecture de Gmail peut durer 3 minutes, et Piotr a pu changer un statut entre-temps.
 	if suivies, err = a.base.ASuivre(); err != nil {
